@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cesta AI — Acceder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{--cream:#FAFAF7;--ink:#1a1a18;--ink-soft:#4a4a46;--ink-muted:#9a9a94;--accent:#2D6A4F;--accent-light:#E8F5EE;--border:#E8E8E2;--white:#fff;--error:#C0392B;--error-light:#FFF0F0}
+  body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--ink);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+  .card{background:white;border:1px solid var(--border);border-radius:24px;padding:40px;width:100%;max-width:420px;box-shadow:0 4px 32px rgba(0,0,0,0.06)}
+  .logo{font-family:'Playfair Display',serif;font-size:22px;display:flex;align-items:center;gap:10px;margin-bottom:32px;justify-content:center}
+  .logo-icon{width:36px;height:36px;background:var(--accent);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;color:white;font-weight:700}
+  .tabs{display:flex;background:var(--cream);border-radius:12px;padding:4px;margin-bottom:28px}
+  .tab{flex:1;padding:9px;border-radius:9px;border:none;background:transparent;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:500;color:var(--ink-muted);cursor:pointer;transition:all 0.2s}
+  .tab.active{background:white;color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,0.08)}
+  .form-group{margin-bottom:16px}
+  label{display:block;font-size:13px;font-weight:500;color:var(--ink-soft);margin-bottom:6px}
+  input{width:100%;padding:11px 14px;border:1.5px solid var(--border);border-radius:10px;font-family:'DM Sans',sans-serif;font-size:14px;color:var(--ink);outline:none;transition:border-color 0.2s;background:white}
+  input:focus{border-color:var(--accent)}
+  .btn{width:100%;padding:13px;border-radius:100px;border:none;background:var(--ink);color:white;font-family:'DM Sans',sans-serif;font-size:15px;font-weight:500;cursor:pointer;transition:background 0.2s;margin-top:8px}
+  .btn:hover{background:var(--accent)}
+  .btn:disabled{background:var(--border);cursor:not-allowed}
+  .error-msg{background:var(--error-light);color:var(--error);border:1px solid #FCCACA;border-radius:10px;padding:10px 14px;font-size:13px;margin-bottom:16px;display:none}
+  .error-msg.show{display:block}
+  .divider{display:flex;align-items:center;gap:12px;margin:20px 0;color:var(--ink-muted);font-size:12px}
+  .divider::before,.divider::after{content:'';flex:1;height:1px;background:var(--border)}
+  .btn-google{width:100%;padding:11px;border-radius:100px;border:1.5px solid var(--border);background:white;color:var(--ink);font-family:'DM Sans',sans-serif;font-size:14px;font-weight:500;cursor:pointer;transition:all 0.2s;display:flex;align-items:center;justify-content:center;gap:8px}
+  .btn-google:hover{border-color:var(--ink)}
+  .footer-note{text-align:center;font-size:12px;color:var(--ink-muted);margin-top:20px;line-height:1.6}
+  .spinner{display:inline-block;width:16px;height:16px;border:2px solid rgba(255,255,255,0.3);border-top-color:white;border-radius:50%;animation:spin 0.7s linear infinite;vertical-align:middle;margin-right:6px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="logo">
+    <div class="logo-icon">🧺</div>
+    Canasta
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" id="tabLogin">Entrar</button>
+    <button class="tab" id="tabRegister">Crear cuenta</button>
+  </div>
+
+  <div id="errorMsg" class="error-msg"></div>
+
+  <div id="formLogin">
+    <div class="form-group">
+      <label>Email</label>
+      <input type="email" id="loginEmail" placeholder="tu@email.com" />
+    </div>
+    <div class="form-group">
+      <label>Contraseña</label>
+      <input type="password" id="loginPassword" placeholder="••••••••" />
+    </div>
+    <button class="btn" id="btnLogin">Entrar</button>
+    <div class="divider">o</div>
+    <button class="btn-google" id="btnGoogleLogin">
+      <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.2l6.7-6.7C35.8 2.5 30.2 0 24 0 14.8 0 6.9 5.4 3 13.3l7.8 6C12.7 13.5 17.9 9.5 24 9.5z"/><path fill="#4285F4" d="M46.9 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h12.9c-.6 3-2.3 5.5-4.9 7.2l7.6 5.9c4.4-4.1 7.3-10.1 7.3-17.1z"/><path fill="#FBBC05" d="M10.8 28.7A14.6 14.6 0 0 1 9.5 24c0-1.6.3-3.2.7-4.7l-7.8-6A23.9 23.9 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l8.2-6.1z"/><path fill="#34A853" d="M24 48c6.2 0 11.4-2 15.2-5.5l-7.6-5.9c-2 1.4-4.6 2.2-7.6 2.2-6.1 0-11.3-4.1-13.2-9.6l-8.2 6.1C6.9 42.6 14.8 48 24 48z"/></svg>
+      Continuar con Google
+    </button>
+  </div>
+
+  <div id="formRegister" style="display:none">
+    <div class="form-group">
+      <label>Email</label>
+      <input type="email" id="regEmail" placeholder="tu@email.com" />
+    </div>
+    <div class="form-group">
+      <label>Contraseña</label>
+      <input type="password" id="regPassword" placeholder="Mínimo 6 caracteres" />
+    </div>
+    <div class="form-group">
+      <label>Código postal</label>
+      <input type="text" id="regPostal" placeholder="08001" maxlength="5" />
+    </div>
+    <button class="btn" id="btnRegister">Crear cuenta gratis</button>
+    <div class="divider">o</div>
+    <button class="btn-google" id="btnGoogleRegister">
+      <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.2l6.7-6.7C35.8 2.5 30.2 0 24 0 14.8 0 6.9 5.4 3 13.3l7.8 6C12.7 13.5 17.9 9.5 24 9.5z"/><path fill="#4285F4" d="M46.9 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h12.9c-.6 3-2.3 5.5-4.9 7.2l7.6 5.9c4.4-4.1 7.3-10.1 7.3-17.1z"/><path fill="#FBBC05" d="M10.8 28.7A14.6 14.6 0 0 1 9.5 24c0-1.6.3-3.2.7-4.7l-7.8-6A23.9 23.9 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l8.2-6.1z"/><path fill="#34A853" d="M24 48c6.2 0 11.4-2 15.2-5.5l-7.6-5.9c-2 1.4-4.6 2.2-7.6 2.2-6.1 0-11.3-4.1-13.2-9.6l-8.2 6.1C6.9 42.6 14.8 48 24 48z"/></svg>
+      Continuar con Google
+    </button>
+  </div>
+
+  <p class="footer-note">Al continuar aceptas los <a href="#" style="color:var(--accent)">términos de uso</a><br>y la <a href="#" style="color:var(--accent)">política de privacidad</a> de Canasta.</p>
+</div>
+
+<script>
+const SUPABASE_URL = 'https://dkhgtxtdrbdzxgzthmdl.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRraGd0eHRkcmJkenhnenRobWRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM0MjIzNjYsImV4cCI6MjA4ODk5ODM2Nn0.WNjmg5s0XkqRkPv5AsxGwwAAN8kiA9mumtrE6N-H1Mc';
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// Verificar sesión existente
+sb.auth.getSession().then(function(res) {
+  if (res.data.session) window.location.href = '/app.html';
+});
+
+function showError(msg) {
+  var el = document.getElementById('errorMsg');
+  el.textContent = msg;
+  el.classList.add('show');
+}
+function hideError() {
+  document.getElementById('errorMsg').classList.remove('show');
+}
+
+// TABS
+document.getElementById('tabLogin').addEventListener('click', function() {
+  document.getElementById('tabLogin').classList.add('active');
+  document.getElementById('tabRegister').classList.remove('active');
+  document.getElementById('formLogin').style.display = 'block';
+  document.getElementById('formRegister').style.display = 'none';
+  hideError();
+});
+
+document.getElementById('tabRegister').addEventListener('click', function() {
+  document.getElementById('tabRegister').classList.add('active');
+  document.getElementById('tabLogin').classList.remove('active');
+  document.getElementById('formRegister').style.display = 'block';
+  document.getElementById('formLogin').style.display = 'none';
+  hideError();
+});
+
+// LOGIN
+document.getElementById('btnLogin').addEventListener('click', async function() {
+  hideError();
+  var email = document.getElementById('loginEmail').value.trim();
+  var password = document.getElementById('loginPassword').value;
+  if (!email || !password) return showError('Completa todos los campos');
+  this.disabled = true;
+  this.innerHTML = '<span class="spinner"></span>Un momento...';
+  var res = await sb.auth.signInWithPassword({ email: email, password: password });
+  this.disabled = false;
+  this.innerHTML = 'Entrar';
+  if (res.error) return showError(res.error.message === 'Invalid login credentials' ? 'Email o contraseña incorrectos' : res.error.message);
+  window.location.href = '/app.html';
+});
+
+document.getElementById('loginPassword').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') document.getElementById('btnLogin').click();
+});
+
+// REGISTER
+document.getElementById('btnRegister').addEventListener('click', async function() {
+  hideError();
+  var email = document.getElementById('regEmail').value.trim();
+  var password = document.getElementById('regPassword').value;
+  if (!email || !password) return showError('Email y contraseña son obligatorios');
+  if (password.length < 6) return showError('La contraseña debe tener al menos 6 caracteres');
+  this.disabled = true;
+  this.innerHTML = '<span class="spinner"></span>Creando cuenta...';
+  var postal = document.getElementById('regPostal').value.trim();
+  var res = await sb.auth.signUp({ email: email, password: password, options: { data: { postal_code: postal } } });
+  this.disabled = false;
+  this.innerHTML = 'Crear cuenta gratis';
+  if (res.error) return showError(res.error.message);
+  if (res.data.user) {
+    await sb.from('users').insert({ id: res.data.user.id, email: email, codigo_postal: postal });
+  }
+  if (res.data.user && !res.data.session) {
+    document.getElementById('formRegister').innerHTML = '<div style="text-align:center;padding:20px 0"><div style="font-size:48px;margin-bottom:16px">📬</div><p style="font-size:16px;font-weight:500;margin-bottom:8px">Revisa tu email</p><p style="font-size:14px;color:var(--ink-soft)">Te enviamos un enlace a <strong>' + email + '</strong></p></div>';
+  } else {
+    window.location.href = '/app.html';
+  }
+});
+
+// GOOGLE
+// NOTE: Google OAuth requires enabling the Google provider in Supabase dashboard
+// (Authentication → Providers → Google) and configuring Google Cloud credentials.
+// Until then, these buttons will fail silently or redirect to a Supabase error page.
+document.getElementById('btnGoogleLogin').addEventListener('click', async function() {
+  await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin + '/app.html' } });
+});
+document.getElementById('btnGoogleRegister').addEventListener('click', async function() {
+  await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin + '/app.html' } });
+});
+</script>
+</body>
+</html>

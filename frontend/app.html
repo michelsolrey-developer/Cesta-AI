@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cesta AI — Tu agente de compra</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --cream:#FAFAF7;--ink:#1a1a18;--ink-soft:#4a4a46;--ink-muted:#9a9a94;
+  --accent:#2D6A4F;--accent-light:#E8F5EE;--accent-hover:#235c42;
+  --border:#E8E8E2;--white:#fff;--error:#C0392B;--error-light:#FFF0F0;
+}
+html,body{height:100%;font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--ink)}
+
+/* ── LAYOUT ── */
+.app{display:flex;height:100vh;overflow:hidden}
+
+/* ── SIDEBAR ── */
+.sidebar{width:272px;flex-shrink:0;background:var(--white);border-right:1px solid var(--border);display:flex;flex-direction:column}
+.sidebar-header{padding:20px 16px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.logo{font-family:'Playfair Display',serif;font-size:19px;display:flex;align-items:center;gap:8px;text-decoration:none;color:var(--ink)}
+.logo-icon{width:28px;height:28px;background:var(--accent);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;color:white;font-weight:700;flex-shrink:0}
+.btn-new{font-size:12px;font-weight:500;padding:6px 14px;border-radius:100px;border:1.5px solid var(--border);background:transparent;color:var(--ink-soft);cursor:pointer;font-family:'DM Sans',sans-serif;transition:all 0.2s}
+.btn-new:hover{border-color:var(--accent);color:var(--accent)}
+.sidebar-section{padding:16px 16px 6px;font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:1.2px;color:var(--ink-muted)}
+.listas-list{flex:1;overflow-y:auto;padding:4px 8px 8px}
+.lista-item{padding:10px 10px;border-radius:10px;cursor:pointer;transition:background 0.15s;display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.lista-item:hover{background:var(--cream)}
+.lista-item.active{background:var(--accent-light)}
+.lista-item-icon{width:30px;height:30px;background:var(--cream);border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+.lista-item.active .lista-item-icon{background:var(--accent-light);border-color:transparent}
+.lista-item-info{flex:1;min-width:0}
+.lista-item-name{font-size:13px;font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lista-item-meta{font-size:11px;color:var(--ink-muted);margin-top:1px}
+.lista-item-count{background:var(--accent);color:white;font-size:10px;font-weight:600;padding:2px 7px;border-radius:100px;flex-shrink:0}
+.sidebar-footer{padding:14px 12px;border-top:1px solid var(--border)}
+.user-row{display:flex;align-items:center;gap:10px}
+.user-avatar{width:32px;height:32px;background:var(--ink);border-radius:50%;display:flex;align-items:center;justify-content:center;color:white;font-size:13px;font-weight:600;flex-shrink:0}
+.user-info{flex:1;min-width:0}
+.user-name{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.user-plan{font-size:11px;color:var(--accent);font-weight:500}
+.btn-logout{font-size:11px;color:var(--ink-muted);cursor:pointer;padding:5px 9px;border-radius:7px;border:1px solid var(--border);background:transparent;font-family:'DM Sans',sans-serif;transition:all 0.15s;flex-shrink:0}
+.btn-logout:hover{border-color:var(--error);color:var(--error)}
+
+/* ── MAIN ── */
+.main{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--cream)}
+
+/* STATUS BAR */
+.status-bar{padding:6px 24px;background:var(--accent-light);border-bottom:1px solid var(--border);font-size:12px;color:var(--accent);display:flex;align-items:center;gap:6px;transition:all 0.3s}
+.status-dot{width:6px;height:6px;background:var(--accent);border-radius:50%;animation:pulse 2s ease infinite;flex-shrink:0}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
+.status-bar.error{background:var(--error-light);color:var(--error);border-color:#FCCACA}
+.status-bar.error .status-dot{background:var(--error);animation:none}
+
+/* TOPBAR */
+.topbar{padding:14px 24px;border-bottom:1px solid var(--border);background:var(--white);display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.topbar-title{font-family:'Playfair Display',serif;font-size:18px;font-weight:400;color:var(--ink)}
+.topbar-right{display:flex;align-items:center;gap:10px}
+.btn-refresh{font-size:12px;padding:7px 14px;border-radius:100px;border:1.5px solid var(--border);background:white;color:var(--ink-soft);cursor:pointer;font-family:'DM Sans',sans-serif;font-weight:500;transition:all 0.2s}
+.btn-refresh:hover{border-color:var(--ink);color:var(--ink)}
+.cart-btn{position:relative;width:38px;height:38px;background:var(--ink);border:none;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background 0.2s;flex-shrink:0}
+.cart-btn:hover{background:var(--accent)}
+.cart-btn svg{width:16px;height:16px;fill:white}
+.cart-badge{position:absolute;top:-4px;right:-4px;background:var(--accent);color:white;font-size:9px;font-weight:700;min-width:16px;height:16px;border-radius:100px;display:flex;align-items:center;justify-content:center;padding:0 4px;border:2px solid white;opacity:0;transition:opacity 0.2s}
+.cart-badge.show{opacity:1}
+
+/* CHAT AREA */
+.chat-area{flex:1;overflow-y:auto;padding:28px 24px;display:flex;flex-direction:column;gap:20px}
+
+/* EMPTY STATE */
+.empty-state{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:40px}
+.empty-icon{font-size:52px;margin-bottom:20px}
+.empty-title{font-family:'Playfair Display',serif;font-size:26px;font-weight:400;margin-bottom:10px;line-height:1.2}
+.empty-sub{font-size:14px;color:var(--ink-soft);font-weight:300;max-width:360px;line-height:1.7;margin-bottom:32px}
+.empty-examples{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-width:480px}
+.empty-example{background:var(--white);border:1px solid var(--border);border-radius:12px;padding:12px 16px;font-size:13px;color:var(--ink-soft);cursor:pointer;text-align:left;transition:all 0.15s;font-family:'DM Sans',sans-serif;line-height:1.4}
+.empty-example:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-light)}
+
+/* MESSAGES */
+.msg{display:flex;gap:12px;animation:msgIn 0.3s ease}
+@keyframes msgIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.msg.user{flex-direction:row-reverse;align-self:flex-end;max-width:72%}
+.msg.bot{max-width:86%}
+.msg-avatar{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;flex-shrink:0;margin-top:2px}
+.msg.bot .msg-avatar{background:var(--accent);color:white}
+.msg.user .msg-avatar{background:var(--ink);color:white}
+.msg-content{flex:1}
+.msg-bubble{padding:12px 16px;border-radius:16px;font-size:14px;line-height:1.6}
+.msg.bot .msg-bubble{background:var(--white);border:1px solid var(--border);border-radius:4px 16px 16px 16px;box-shadow:0 1px 4px rgba(0,0,0,0.04)}
+.msg.user .msg-bubble{background:var(--ink);color:white;border-radius:16px 4px 16px 16px}
+.msg-time{font-size:11px;color:var(--ink-muted);margin-top:5px;padding:0 4px}
+.msg.user .msg-time{text-align:right}
+
+/* PRODUCT CARDS */
+.products-wrap{margin-top:12px}
+.products-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.products-label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:1px;color:var(--accent)}
+.products-count{background:var(--accent);color:white;font-size:10px;font-weight:600;padding:2px 8px;border-radius:100px}
+.products-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-bottom:14px}
+.prod-card{background:var(--white);border:1px solid var(--border);border-radius:12px;overflow:hidden;transition:border-color 0.15s,box-shadow 0.15s;text-decoration:none;display:block}
+.prod-card:hover{border-color:var(--accent);box-shadow:0 2px 12px rgba(45,106,79,0.1)}
+.prod-img{width:100%;aspect-ratio:1;object-fit:contain;background:var(--cream);padding:8px}
+.prod-img-placeholder{width:100%;aspect-ratio:1;background:var(--cream);display:flex;align-items:center;justify-content:center;font-size:28px}
+.prod-info{padding:8px 10px 10px}
+.prod-name{font-size:11px;color:var(--ink);line-height:1.3;margin-bottom:4px;font-weight:500;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.prod-bottom{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.prod-price{font-size:13px;font-weight:600;color:var(--accent)}
+.prod-qty{font-size:10px;color:var(--ink-muted)}
+.btn-confirm{display:flex;align-items:center;gap:8px;padding:11px 22px;border-radius:100px;border:none;background:var(--accent);color:white;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:500;cursor:pointer;transition:background 0.2s;margin-top:4px}
+.btn-confirm:hover{background:var(--accent-hover)}
+.btn-confirm svg{width:16px;height:16px;fill:white;flex-shrink:0}
+.btn-confirm.confirmed{background:var(--ink);cursor:default}
+
+/* TYPING */
+.typing{display:flex;gap:4px;align-items:center;padding:12px 16px}
+.typing-dot{width:7px;height:7px;background:var(--ink-muted);border-radius:50%;animation:bounce 1.2s ease infinite}
+.typing-dot:nth-child(2){animation-delay:0.2s}
+.typing-dot:nth-child(3){animation-delay:0.4s}
+@keyframes bounce{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-6px)}}
+
+/* INPUT AREA */
+.input-area{padding:16px 24px 20px;border-top:1px solid var(--border);background:var(--white);flex-shrink:0}
+.input-wrap{display:flex;gap:10px;align-items:flex-end;background:var(--cream);border:1.5px solid var(--border);border-radius:16px;padding:10px 12px;transition:border-color 0.2s}
+.input-wrap:focus-within{border-color:var(--accent)}
+.input-field{flex:1;border:none;background:transparent;font-family:'DM Sans',sans-serif;font-size:14px;color:var(--ink);outline:none;resize:none;max-height:120px;line-height:1.5;padding:2px 0}
+.input-field::placeholder{color:var(--ink-muted)}
+.btn-send{width:34px;height:34px;background:var(--ink);border:none;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:background 0.2s}
+.btn-send:hover{background:var(--accent)}
+.btn-send:disabled{background:var(--border);cursor:not-allowed}
+.btn-send svg{width:14px;height:14px;fill:white}
+.input-hints{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.hint{font-size:12px;color:var(--ink-soft);background:var(--white);border:1px solid var(--border);border-radius:100px;padding:5px 12px;cursor:pointer;transition:all 0.15s;white-space:nowrap;font-family:'DM Sans',sans-serif}
+.hint:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-light)}
+
+/* CART MODAL */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.35);z-index:100;display:flex;align-items:center;justify-content:center;padding:20px;opacity:0;pointer-events:none;transition:opacity 0.2s}
+.modal-overlay.show{opacity:1;pointer-events:all}
+.modal{background:white;border-radius:20px;width:100%;max-width:540px;max-height:82vh;overflow:hidden;display:flex;flex-direction:column;transform:translateY(16px);transition:transform 0.2s;box-shadow:0 20px 60px rgba(0,0,0,0.15)}
+.modal-overlay.show .modal{transform:translateY(0)}
+.modal-header{padding:20px 24px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.modal-title{font-family:'Playfair Display',serif;font-size:18px;font-weight:400}
+.modal-close{background:none;border:none;font-size:18px;cursor:pointer;color:var(--ink-muted);padding:4px 8px;border-radius:8px;transition:background 0.15s;line-height:1}
+.modal-close:hover{background:var(--cream)}
+.modal-meta{padding:10px 24px;background:var(--cream);border-bottom:1px solid var(--border);font-size:12px;color:var(--ink-muted);display:flex;gap:16px;flex-wrap:wrap}
+.modal-body{padding:20px 24px;overflow-y:auto}
+.modal-items-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.modal-item{background:var(--cream);border:1px solid var(--border);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:4px;text-align:center}
+.modal-item-emoji{font-size:22px}
+.modal-item-name{font-size:12px;font-weight:500;color:var(--ink);line-height:1.3}
+.modal-item-qty{font-size:11px;color:var(--accent);font-weight:600}
+.modal-empty{text-align:center;padding:32px;color:var(--ink-muted);font-size:14px}
+
+/* CART MODAL - cart version */
+.cart-section{margin-bottom:20px}
+.cart-section-title{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:1px;color:var(--ink-muted);margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+.cart-item-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)}
+.cart-item-row:last-child{border-bottom:none}
+.cart-item-emoji{font-size:18px;width:28px;text-align:center;flex-shrink:0}
+.cart-item-name{font-size:13px;color:var(--ink);flex:1}
+.cart-item-qty{font-size:12px;font-weight:600;color:var(--accent);flex-shrink:0}
+.cart-empty{text-align:center;padding:40px 24px;color:var(--ink-muted);font-size:14px}
+.cart-empty-icon{font-size:40px;margin-bottom:12px}
+.cart-footer{padding:16px 24px 20px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:10px}
+.btn-checkout{display:flex;align-items:center;justify-content:center;gap:8px;padding:14px 24px;border-radius:100px;border:none;background:var(--accent);color:white;font-family:'DM Sans',sans-serif;font-size:15px;font-weight:500;cursor:pointer;transition:background 0.2s;width:100%}
+.btn-checkout:hover{background:var(--accent-hover)}
+.btn-checkout:disabled{background:var(--border);color:var(--ink-muted);cursor:not-allowed}
+.btn-checkout-loading{opacity:0.7;cursor:wait!important}
+.creds-form{background:var(--cream);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.creds-form-title{font-size:12px;font-weight:600;color:var(--ink-muted);text-transform:uppercase;letter-spacing:0.8px}
+.creds-inputs{display:flex;gap:8px}
+.creds-input{flex:1;padding:9px 12px;border:1.5px solid var(--border);border-radius:10px;font-family:'DM Sans',sans-serif;font-size:13px;color:var(--ink);background:white;outline:none;transition:border-color 0.2s}
+.creds-input:focus{border-color:var(--accent)}
+.btn-save-creds{padding:9px 16px;border-radius:10px;border:none;background:var(--ink);color:white;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background 0.2s}
+.btn-save-creds:hover{background:var(--accent)}
+
+/* TOAST */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(10px);background:var(--ink);color:white;padding:10px 20px;border-radius:100px;font-size:13px;font-weight:500;opacity:0;transition:all 0.3s;z-index:999;pointer-events:none;white-space:nowrap}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+@media(max-width:640px){.sidebar{display:none}.empty-examples{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <a class="logo" href="#"><div class="logo-icon">🧺</div>Cesta AI</a>
+      <button class="btn-new" onclick="nuevaLista()">+ Nueva</button>
+    </div>
+    <div class="sidebar-section">Mis listas</div>
+    <div class="listas-list" id="listasList">
+      <div style="padding:20px 8px;text-align:center;color:var(--ink-muted);font-size:13px">Cargando...</div>
+    </div>
+    <div class="sidebar-footer">
+      <div class="user-row">
+        <div class="user-avatar" id="userAvatar">?</div>
+        <div class="user-info">
+          <div class="user-name" id="userName">Cargando...</div>
+          <div class="user-plan">✦ Plan Pro</div>
+        </div>
+        <button class="btn-logout" onclick="logout()">Salir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+    <div class="status-bar" id="statusBar">
+      <div class="status-dot"></div>
+      <span id="statusMsg">Conectando...</span>
+    </div>
+
+    <div class="topbar">
+      <div class="topbar-title" id="topbarTitle">Nueva compra</div>
+      <div class="topbar-right">
+        <button class="btn-refresh" onclick="cargarListas()">↺ Actualizar</button>
+        <button class="cart-btn" onclick="abrirCarrito()" title="Ver carrito">
+          <svg viewBox="0 0 24 24"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4zM3 6h18M16 10a4 4 0 01-8 0"/></svg>
+          <span class="cart-badge" id="cartBadge">0</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="chat-area" id="chatArea">
+      <div class="empty-state" id="emptyState">
+        <div class="empty-icon">🧺</div>
+        <h2 class="empty-title">¿Qué necesitas hoy?</h2>
+        <p class="empty-sub">Escribe en lenguaje natural lo que quieres comprar. El agente con IA lo interpreta automáticamente.</p>
+        <div class="empty-examples">
+          <button class="empty-example" onclick="usarEjemplo('Leche entera, pan de molde y una docena de huevos')">🥛 Básicos del desayuno</button>
+          <button class="empty-example" onclick="usarEjemplo('Ingredientes para paella valenciana para 6 personas')">🥘 Paella para 6</button>
+          <button class="empty-example" onclick="usarEjemplo('Compra semanal para 4 personas: frutas, verduras y proteína')">🛒 Compra semanal</button>
+          <button class="empty-example" onclick="usarEjemplo('Yogures, cereales y zumo de naranja para el desayuno')">🍊 Desayunos</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="input-area">
+      <div class="input-wrap">
+        <textarea class="input-field" id="inputField" placeholder="Dime qué necesitas comprar..." rows="1" onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+        <button class="btn-send" id="btnSend" onclick="enviarPedido()">
+          <svg viewBox="0 0 24 24"><path d="M2 12L22 2L12 22L10 14L2 12Z"/></svg>
+        </button>
+      </div>
+      <div class="input-hints">
+        <span class="hint" onclick="usarEjemplo('leche entera, pan y huevos')">🥛 Básicos</span>
+        <span class="hint" onclick="usarEjemplo('frutas y verduras de temporada')">🥦 Frutas y verduras</span>
+        <span class="hint" onclick="usarEjemplo('productos de limpieza para el hogar')">🧹 Limpieza</span>
+        <span class="hint" onclick="usarEjemplo('ingredientes para hacer pizza casera')">🍕 Pizza casera</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<!-- LIST DETAIL MODAL -->
+<div class="modal-overlay" id="modalOverlay" onclick="cerrarModal(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="modalTitle"></div>
+      <button class="modal-close" onclick="document.getElementById('modalOverlay').classList.remove('show')">✕</button>
+    </div>
+    <div class="modal-meta" id="modalMeta"></div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<!-- CART MODAL -->
+<div class="modal-overlay" id="cartOverlay" onclick="cerrarCarrito(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">🧺 Mi carrito</div>
+      <button class="modal-close" onclick="document.getElementById('cartOverlay').classList.remove('show')">✕</button>
+    </div>
+    <div class="modal-body" id="cartBody"></div>
+    <div class="cart-footer" id="cartFooter" style="display:none">
+      <div class="creds-form" id="credsForm" style="display:none">
+        <div class="creds-form-title">Credenciales de Mercadona</div>
+        <div class="creds-inputs">
+          <input class="creds-input" id="credsEmail" type="email" placeholder="Email de Mercadona">
+          <input class="creds-input" id="credsPass" type="password" placeholder="Contraseña">
+          <button class="btn-save-creds" onclick="guardarCredenciales()">Guardar</button>
+        </div>
+      </div>
+      <button class="btn-checkout" id="btnCheckout" onclick="irAlCheckout()">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="white" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        Ir al checkout de Mercadona
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = 'https://dkhgtxtdrbdzxgzthmdl.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRraGd0eHRkcmJkenhnenRobWRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM0MjIzNjYsImV4cCI6MjA4ODk5ODM2Nn0.WNjmg5s0XkqRkPv5AsxGwwAAN8kiA9mumtrE6N-H1Mc';
+const API = 'http://localhost:3000';
+const { createClient } = window.supabase;
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let session = null;
+let listaActualId = null;
+let listas = [];
+let cartItems = []; // confirmed products
+
+const emojiMap = {
+  leche:'🥛',pan:'🍞',huevo:'🥚',yogur:'🫙',mantequilla:'🧈',queso:'🧀',
+  pollo:'🍗',carne:'🥩',pescado:'🐟',atun:'🐟',salmon:'🐟',
+  tomate:'🍅',cebolla:'🧅',ajo:'🧄',patata:'🥔',zanahoria:'🥕',
+  lechuga:'🥬',pepino:'🥒',pimiento:'🫑',brocoli:'🥦',arroz:'🍚',
+  pasta:'🍝',harina:'🌾',azucar:'🍬',aceite:'🫙',sal:'🧂',
+  manzana:'🍎',naranja:'🍊',platano:'🍌',fresa:'🍓',limon:'🍋',
+  cafe:'☕',agua:'💧',zumo:'🥤',cerveza:'🍺',vino:'🍷',
+  galleta:'🍪',chocolate:'🍫',helado:'🍦',pizza:'🍕',
+  detergente:'🧴',jabon:'🧼',papel:'🧻',
+};
+function getEmoji(n){const k=n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');for(const[a,b]of Object.entries(emojiMap))if(k.includes(a))return b;return'🛒'}
+function hora(){return new Date().toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'})}
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3000)}
+function setStatus(msg,err=false){document.getElementById('statusMsg').textContent=msg;document.getElementById('statusBar').className='status-bar'+(err?' error':'')}
+function autoResize(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,120)+'px'}
+function handleKey(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();enviarPedido()}}
+function usarEjemplo(t){const f=document.getElementById('inputField');f.value=t;autoResize(f);enviarPedido()}
+
+// ── CART ──
+function updateCartBadge() {
+  const badge = document.getElementById('cartBadge');
+  badge.textContent = cartItems.length;
+  badge.classList.toggle('show', cartItems.length > 0);
+}
+
+function confirmarLista(items, btnId) {
+  cartItems = cartItems.concat(items);
+  updateCartBadge();
+  const btn = document.getElementById(btnId);
+  if (btn) {
+    btn.classList.add('confirmed');
+    btn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg> Lista añadida al carrito`;
+    btn.disabled = true;
+  }
+  toast(`✓ ${items.length} productos añadidos al carrito`);
+}
+
+function abrirCarrito() {
+  const body = document.getElementById('cartBody');
+  const footer = document.getElementById('cartFooter');
+  if (cartItems.length === 0) {
+    body.innerHTML = `<div class="cart-empty"><div class="cart-empty-icon">🧺</div><p>Tu carrito está vacío.<br>Confirma una lista para añadir productos.</p></div>`;
+    footer.style.display = 'none';
+  } else {
+    // Show only items that have Mercadona product data
+    const conMercadona = cartItems.filter(i => i.mercadona?.id);
+    const sinMercadona = cartItems.filter(i => !i.mercadona?.id);
+    body.innerHTML = `
+      <div class="cart-section" style="padding:0 24px;padding-top:20px">
+        <div class="cart-section-title">${cartItems.length} productos</div>
+        ${cartItems.map(i => `
+          <div class="cart-item-row">
+            <div class="cart-item-emoji">${i.mercadona?.imagen ? `<img src="${i.mercadona.imagen}" style="width:28px;height:28px;object-fit:contain;border-radius:4px">` : getEmoji(i.nombre)}</div>
+            <div class="cart-item-name">${i.mercadona?.nombre || i.nombre}${!i.mercadona?.id ? ' <span style="color:var(--ink-muted);font-size:11px">(sin stock en Mercadona)</span>' : ''}</div>
+            <div class="cart-item-qty">${i.cantidad} ${i.unidad || 'ud.'}</div>
+          </div>`).join('')}
+      </div>
+      ${sinMercadona.length > 0 ? `<div style="padding:8px 24px;font-size:12px;color:var(--ink-muted)">${sinMercadona.length} producto${sinMercadona.length!==1?'s':''} no disponible${sinMercadona.length!==1?'s':''} en Mercadona se omitirán.</div>` : ''}`;
+    footer.style.display = conMercadona.length > 0 ? 'flex' : 'none';
+    document.getElementById('credsForm').style.display = 'none';
+  }
+  document.getElementById('cartOverlay').classList.add('show');
+}
+
+function cerrarCarrito(e) {
+  if (e && e.target !== document.getElementById('cartOverlay')) return;
+  document.getElementById('cartOverlay').classList.remove('show');
+}
+
+async function guardarCredenciales() {
+  const email = document.getElementById('credsEmail').value.trim();
+  const pass = document.getElementById('credsPass').value;
+  if (!email || !pass) return toast('Rellena email y contraseña');
+  try {
+    const res = await fetch(`${API}/api/usuarios/credenciales`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json','Authorization':`Bearer ${getToken()}`},
+      body: JSON.stringify({ email, password: pass })
+    });
+    if (!res.ok) throw new Error();
+    document.getElementById('credsForm').style.display = 'none';
+    toast('✓ Credenciales guardadas');
+    // Retry checkout
+    irAlCheckout();
+  } catch {
+    toast('Error al guardar credenciales');
+  }
+}
+
+async function irAlCheckout() {
+  const conMercadona = cartItems.filter(i => i.mercadona?.id);
+  if (conMercadona.length === 0) return toast('No hay productos disponibles en Mercadona');
+
+  const btn = document.getElementById('btnCheckout');
+  const setBtnState = (loading, text) => {
+    btn.disabled = loading;
+    btn.classList.toggle('btn-checkout-loading', loading);
+    btn.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="white" stroke-width="2">${loading ? '<circle cx="12" cy="12" r="10"/>' : '<path d="M5 12h14M12 5l7 7-7 7"/>'}</svg> ${text}`;
+  };
+
+  setBtnState(true, 'Preparando carrito...');
+
+  try {
+    const codigoPostal = session?.user?.user_metadata?.codigo_postal || '28001';
+    const productos = conMercadona.map(i => ({
+      product_id: String(i.mercadona.id),
+      quantity: i.cantidad || 1,
+    }));
+
+    // Backend hace auth + cart (server-to-server, sin CORS)
+    const res = await fetch(`${API}/api/mercadona/checkout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getToken()}` },
+      body: JSON.stringify({ productos, codigoPostal }),
+    });
+    const data = await res.json();
+
+    if (res.status === 400 && data.error === 'sin_credenciales') {
+      document.getElementById('credsForm').style.display = 'flex';
+      setBtnState(false, 'Ir al checkout de Mercadona');
+      return;
+    }
+    if (!res.ok) throw new Error(data.message || `Error ${res.status}`);
+
+    // Carrito listo en la cuenta de Mercadona.
+    // Abrimos tienda.mercadona.es — si el usuario ya está logueado, verá el carrito.
+    setBtnState(false, '✓ Carrito listo — abriendo Mercadona');
+    toast(`✓ ${conMercadona.length} productos añadidos a tu cuenta de Mercadona`);
+    setTimeout(() => {
+      window.open('https://tienda.mercadona.es/', '_blank');
+      document.getElementById('cartOverlay').classList.remove('show');
+    }, 500);
+
+  } catch(err) {
+    toast(`Error: ${err.message}`);
+    setBtnState(false, 'Ir al checkout de Mercadona');
+  }
+}
+
+// ── INIT ──
+async function init() {
+  try {
+    const {data:{session:s}} = await sb.auth.getSession();
+    if (!s) return window.location.href = '/login.html';
+    session = s;
+    const email = s.user.email || '';
+    document.getElementById('userAvatar').textContent = email[0].toUpperCase();
+    document.getElementById('userName').textContent = email.split('@')[0];
+    cargarListas();
+    comprobarConexion();
+    setInterval(comprobarConexion, 10000);
+  } catch(err) {
+    document.getElementById('userName').textContent = 'Error';
+    setStatus('Error al iniciar sesión', true);
+  }
+}
+
+async function comprobarConexion() {
+  try {
+    const res = await fetch(`${API}/health`, { signal: AbortSignal.timeout(4000) });
+    if (res.ok) {
+      const n = listas.length;
+      setStatus(n > 0 ? `Conectado · ${n} lista${n !== 1 ? 's' : ''}` : 'Conectado');
+    } else {
+      setStatus('Servidor con errores', true);
+    }
+  } catch {
+    setStatus('Sin conexión con el servidor', true);
+  }
+}
+
+async function logout() {
+  await sb.auth.signOut();
+  window.location.href = '/login.html';
+}
+
+function getToken() { return session?.access_token || ''; }
+
+// ── MESSAGES ──
+function agregarMensaje(tipo, html) {
+  const empty = document.getElementById('emptyState');
+  if (empty) empty.remove();
+  const chat = document.getElementById('chatArea');
+  const div = document.createElement('div');
+  div.className = 'msg ' + (tipo === 'user' ? 'user' : 'bot');
+  div.innerHTML = `
+    <div class="msg-avatar">${tipo === 'user' ? session.user.email[0].toUpperCase() : '🧺'}</div>
+    <div class="msg-content">
+      <div class="msg-bubble">${html}</div>
+      <div class="msg-time">${hora()}</div>
+    </div>`;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+  return div;
+}
+
+function agregarTyping() {
+  const empty = document.getElementById('emptyState');
+  if (empty) empty.remove();
+  const chat = document.getElementById('chatArea');
+  const div = document.createElement('div');
+  div.className = 'msg bot'; div.id = 'typingMsg';
+  div.innerHTML = `<div class="msg-avatar">🧺</div><div class="msg-content"><div class="msg-bubble" style="padding:8px 16px"><div class="typing"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div></div></div>`;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+}
+function quitarTyping(){const t=document.getElementById('typingMsg');if(t)t.remove()}
+
+function renderProductos(items, listaNombre) {
+  if (!items || items.length === 0) return '';
+  const btnId = 'confirm-' + Date.now();
+  const grid = items.map(i => {
+    const m = i.mercadona;
+    const imagen = m?.imagen
+      ? `<img class="prod-img" src="${m.imagen}" alt="${m.nombre}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">`
+      : '';
+    const placeholder = `<div class="prod-img-placeholder" style="${m?.imagen ? 'display:none' : ''}">${getEmoji(i.nombre)}</div>`;
+    const nombre = m?.nombre || i.nombre;
+    const precio = m?.precioStr || '';
+    const href = m?.url ? `href="${m.url}" target="_blank" rel="noopener"` : '';
+    return `<a class="prod-card" ${href}>
+      ${imagen}${placeholder}
+      <div class="prod-info">
+        <div class="prod-name">${nombre}</div>
+        <div class="prod-bottom">
+          <span class="prod-price">${precio}</span>
+          <span class="prod-qty">${i.cantidad} ${i.unidad || 'ud.'}</span>
+        </div>
+      </div>
+    </a>`;
+  }).join('');
+  return `
+    <div class="products-wrap">
+      <div class="products-header">
+        <span class="products-label">Productos en Mercadona</span>
+        <span class="products-count">${items.length}</span>
+      </div>
+      <div class="products-grid">${grid}</div>
+      <button class="btn-confirm" id="${btnId}" onclick="confirmarLista(${JSON.stringify(items).replace(/"/g, '&quot;')}, '${btnId}')">
+        <svg viewBox="0 0 24 24"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4zM3 6h18M16 10a4 4 0 01-8 0"/></svg>
+        Añadir al carrito
+      </button>
+    </div>`;
+}
+
+// ── ENVIAR PEDIDO ──
+async function enviarPedido() {
+  const field = document.getElementById('inputField');
+  const texto = field.value.trim();
+  if (!texto) return;
+  field.value = ''; autoResize(field);
+  document.getElementById('btnSend').disabled = true;
+  agregarMensaje('user', texto);
+  agregarTyping();
+  setStatus('Claude está interpretando tu pedido...');
+  try {
+    const nombre = 'Lista ' + new Date().toLocaleDateString('es', {day:'numeric', month:'short'});
+    const res = await fetch(`${API}/api/listas`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json','Authorization':`Bearer ${getToken()}`},
+      body: JSON.stringify({nombre, pedidoLibre: texto})
+    });
+    const data = await res.json();
+    quitarTyping();
+    if (!res.ok) throw new Error(data.message || 'Error del servidor');
+    const items = data.items || [];
+    listaActualId = data.id;
+    document.getElementById('topbarTitle').textContent = data.nombre;
+    const intro = items.length > 0
+      ? `He interpretado tu pedido. Encontré <strong>${items.length} producto${items.length !== 1 ? 's' : ''}</strong>.`
+      : `Lista <strong>"${data.nombre}"</strong> creada, pero no identifiqué productos. Intenta ser más específico.`;
+    agregarMensaje('bot', intro + renderProductos(items, data.nombre));
+    setStatus(`Lista guardada · ${items.length} productos`);
+    cargarListas();
+  } catch(err) {
+    quitarTyping();
+    agregarMensaje('bot', `⚠️ ${err.message}`);
+    setStatus('Error de conexión', true);
+  }
+  document.getElementById('btnSend').disabled = false;
+  document.getElementById('inputField').focus();
+}
+
+// ── LISTAS ──
+async function cargarListas() {
+  try {
+    const res = await fetch(`${API}/api/listas`, {headers: {'Authorization': `Bearer ${getToken()}`}});
+    if (!res.ok) throw new Error();
+    listas = await res.json();
+    const c = document.getElementById('listasList');
+    if (!Array.isArray(listas) || listas.length === 0) {
+      c.innerHTML = '<div style="padding:20px 8px;text-align:center;color:var(--ink-muted);font-size:13px">Sin listas aún.<br>¡Crea tu primera!</div>';
+      return;
+    }
+    c.innerHTML = listas.map(l => {
+      const items = Array.isArray(l.items) ? l.items : [];
+      return `<div class="lista-item ${l.id === listaActualId ? 'active' : ''}" onclick="seleccionarLista('${l.id}', this)">
+        <div class="lista-item-icon">🧺</div>
+        <div class="lista-item-info">
+          <div class="lista-item-name">${l.nombre}</div>
+          <div class="lista-item-meta">${new Date(l.createdAt).toLocaleDateString('es', {day:'numeric', month:'short'})}</div>
+        </div>
+        ${items.length > 0 ? `<div class="lista-item-count">${items.length}</div>` : ''}
+      </div>`;
+    }).join('');
+    setStatus(`Conectado · ${listas.length} lista${listas.length !== 1 ? 's' : ''}`);
+  } catch(err) {
+    setStatus('Error al cargar listas', true);
+  }
+}
+
+function seleccionarLista(id, el) {
+  listaActualId = id;
+  document.querySelectorAll('.lista-item').forEach(e => e.classList.remove('active'));
+  el.classList.add('active');
+  const lista = listas.find(l => l.id === id);
+  if (!lista) return;
+  document.getElementById('topbarTitle').textContent = lista.nombre;
+  abrirModal(lista);
+}
+
+// ── LIST DETAIL MODAL ──
+function abrirModal(lista) {
+  document.getElementById('modalTitle').textContent = lista.nombre;
+  const items = Array.isArray(lista.items) ? lista.items : (typeof lista.items === 'string' ? JSON.parse(lista.items) : []);
+  const meta = [`📅 ${new Date(lista.createdAt).toLocaleDateString('es', {day:'numeric', month:'long', year:'numeric'})}`];
+  if (lista.esRecurrente) meta.push(`🔁 Cada ${lista.frecuenciaDias} días`);
+  if (lista.activa === false) meta.push('⏸ Inactiva');
+  document.getElementById('modalMeta').innerHTML = meta.join('<span style="margin:0 6px;color:var(--border)">·</span>');
+  document.getElementById('modalBody').innerHTML = items.length === 0
+    ? '<div class="modal-empty">Esta lista no tiene productos.</div>'
+    : `<div class="modal-items-grid">${items.map(i => `
+        <div class="modal-item">
+          <div class="modal-item-emoji">${getEmoji(i.nombre)}</div>
+          <div class="modal-item-name">${i.nombre}</div>
+          <div class="modal-item-qty">${i.cantidad} ${i.unidad || 'ud.'}</div>
+        </div>`).join('')}</div>`;
+  document.getElementById('modalOverlay').classList.add('show');
+}
+
+function cerrarModal(e) {
+  if (e && e.target !== document.getElementById('modalOverlay')) return;
+  document.getElementById('modalOverlay').classList.remove('show');
+}
+
+function nuevaLista() {
+  listaActualId = null;
+  document.getElementById('topbarTitle').textContent = 'Nueva compra';
+  document.querySelectorAll('.lista-item').forEach(e => e.classList.remove('active'));
+  document.getElementById('chatArea').innerHTML = `
+    <div class="empty-state" id="emptyState">
+      <div class="empty-icon">🧺</div>
+      <h2 class="empty-title">¿Qué necesitas hoy?</h2>
+      <p class="empty-sub">Escribe en lenguaje natural lo que quieres comprar.</p>
+      <div class="empty-examples">
+        <button class="empty-example" onclick="usarEjemplo('Leche entera, pan de molde y una docena de huevos')">🥛 Básicos del desayuno</button>
+        <button class="empty-example" onclick="usarEjemplo('Ingredientes para paella valenciana para 6 personas')">🥘 Paella para 6</button>
+        <button class="empty-example" onclick="usarEjemplo('Compra semanal para 4 personas')">🛒 Compra semanal</button>
+        <button class="empty-example" onclick="usarEjemplo('Yogures, cereales y zumo de naranja')">🍊 Desayunos</button>
+      </div>
+    </div>`;
+  document.getElementById('inputField').focus();
+}
+
+init();
+</script>
+</body>
+</html>

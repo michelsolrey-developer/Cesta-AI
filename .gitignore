@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Environment & credentials
+.env
+.env.*
+.credentials
+*.key
+*.pem
+
+# Build output
+dist/
+build/
+
+# Logs
+*.log
+logs/
+
+# OS
+.DS_Store
+
+# IDE
+.vscode/settings.json
