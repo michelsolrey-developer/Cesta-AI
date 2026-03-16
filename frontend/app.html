@@ -818,11 +818,13 @@ html,body{
           <button class="btn-save-creds" onclick="guardarCredenciales()">Guardar</button>
         </div>
       </div>
-      <button class="btn-checkout" id="btnCheckout" onclick="irAlCheckout()">
+      <button class="btn-checkout" id="btnCheckout" onclick="iniciarCheckout()">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="white" stroke-width="2" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
         Ir al checkout de Mercadona
       </button>
     </div>
+    <!-- CHECKOUT STEPS (rendered inside the modal below the cart body) -->
+    <div id="checkoutBody" style="display:none;flex:1;overflow-y:auto;padding:0 24px 24px"></div>
   </div>
 </div>
 
@@ -838,6 +840,8 @@ let listaActualId = null;
 let listas = [];
 let cartItems = [];
 let historialChat = [];
+let checkoutStep = null; // null | 'direccion' | 'slot' | 'pago' | 'confirmado'
+let checkoutData = {}; // { checkoutId, direcciones, slots, tarjetas, selectedAddress, selectedSlot }
 
 const emojiMap = {
   leche:'🥛',pan:'🍞',huevo:'🥚',yogur:'🫙',mantequilla:'🧈',queso:'🧀',
@@ -987,7 +991,166 @@ async function guardarCredenciales() {
   }
 }
 
-async function irAlCheckout() {
+// ── CHECKOUT MULTI-PASO ──
+
+function mostrarCheckoutBody(html) {
+  document.getElementById('cartBody').style.display = 'none';
+  document.getElementById('cartFooter').style.display = 'none';
+  const cb = document.getElementById('checkoutBody');
+  cb.style.display = 'block';
+  cb.innerHTML = html;
+}
+
+function volverAlCarrito() {
+  checkoutStep = null;
+  checkoutData = {};
+  document.getElementById('checkoutBody').style.display = 'none';
+  document.getElementById('checkoutBody').innerHTML = '';
+  document.getElementById('cartBody').style.display = '';
+  document.getElementById('cartFooter').style.display = 'flex';
+  actualizarFooterCarrito();
+}
+
+function volverADireccion() {
+  renderDireccionStep(checkoutData.direcciones);
+}
+
+function volverASlot() {
+  renderSlotStep(checkoutData.slots);
+}
+
+function renderDireccionStep(direcciones) {
+  checkoutStep = 'direccion';
+  const items = (direcciones || []).map((d, idx) => `
+    <label style="display:flex;align-items:flex-start;gap:10px;padding:12px;border:1.5px solid var(--border);border-radius:10px;cursor:pointer;margin-bottom:8px;background:var(--white)">
+      <input type="radio" name="ckDir" value="${d.id}" style="margin-top:3px;accent-color:#00a650" ${idx===0?'checked':''}>
+      <div>
+        <div style="font-weight:600;color:var(--ink)">${d.alias || 'Direccion'}</div>
+        <div style="font-size:13px;color:var(--ink-soft)">${d.street}</div>
+        <div style="font-size:12px;color:var(--ink-muted)">${d.city} ${d.postalCode}</div>
+      </div>
+    </label>`).join('');
+  mostrarCheckoutBody(`
+    <div style="padding-top:8px">
+      <button onclick="volverAlCarrito()" style="background:none;border:none;color:var(--ink-muted);cursor:pointer;font-size:13px;padding:0;margin-bottom:16px">← Volver</button>
+      <div style="font-size:16px;font-weight:700;color:var(--ink);margin-bottom:16px">Enviar a...</div>
+      ${items || '<p style="color:var(--ink-muted);font-size:13px">No hay direcciones disponibles.</p>'}
+      <button onclick="elegirDireccion()" style="width:100%;padding:14px;background:#00a650;color:#fff;border:none;border-radius:10px;font-weight:700;font-size:15px;cursor:pointer;margin-top:8px">Continuar &rarr;</button>
+    </div>`);
+}
+
+function renderSlotStep(slots) {
+  checkoutStep = 'slot';
+  // Group slots by date
+  const byDate = {};
+  for (const s of (slots || [])) {
+    if (!byDate[s.date]) byDate[s.date] = [];
+    byDate[s.date].push(s);
+  }
+  const dateBlocks = Object.entries(byDate).map(([date, ss]) => {
+    const chips = ss.map(s => `
+      <button onclick="selectSlotChip(this,'${s.id}','${s.date}')"
+        data-slot="${s.id}" data-date="${s.date}"
+        style="padding:8px 12px;border:1.5px solid var(--border);border-radius:8px;background:var(--white);cursor:pointer;font-size:13px;color:var(--ink);font-weight:500">
+        ${s.timeFrom}–${s.timeTo}${s.price>0?` (${s.price.toFixed(2)}€)`:''}
+      </button>`).join('');
+    const d = new Date(date + 'T00:00:00');
+    const label = d.toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'});
+    return `<div style="margin-bottom:16px"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--ink-muted);margin-bottom:8px">${label}</div><div style="display:flex;flex-wrap:wrap;gap:8px">${chips}</div></div>`;
+  }).join('');
+  mostrarCheckoutBody(`
+    <div style="padding-top:8px">
+      <button onclick="volverADireccion()" style="background:none;border:none;color:var(--ink-muted);cursor:pointer;font-size:13px;padding:0;margin-bottom:16px">← Volver</button>
+      <div style="font-size:16px;font-weight:700;color:var(--ink);margin-bottom:16px">Elegir horario de entrega</div>
+      ${dateBlocks || '<p style="color:var(--ink-muted);font-size:13px">No hay franjas disponibles.</p>'}
+      <button onclick="elegirSlot()" style="width:100%;padding:14px;background:#00a650;color:#fff;border:none;border-radius:10px;font-weight:700;font-size:15px;cursor:pointer;margin-top:8px">Continuar &rarr;</button>
+    </div>`);
+}
+
+function renderPagoStep(tarjetas) {
+  checkoutStep = 'pago';
+  const cards = tarjetas || [];
+  const items = cards.map(t => `
+    <label style="display:flex;align-items:center;gap:12px;padding:12px 14px;border:1.5px solid var(--border);border-radius:10px;cursor:pointer;margin-bottom:8px;background:var(--white);transition:border-color .15s">
+      <input type="radio" name="ckCard" value="${t.id}" style="accent-color:#00a650;width:16px;height:16px;flex-shrink:0" ${t.isDefault ? 'checked' : ''}>
+      <div style="display:flex;align-items:center;gap:10px;flex:1">
+        <div style="font-size:22px">💳</div>
+        <div>
+          <div style="font-weight:600;color:var(--ink)">${t.brand} **** ${t.last4}</div>
+          ${t.isDefault ? '<div style="font-size:11px;color:#00a650;font-weight:600">Predeterminada</div>' : ''}
+        </div>
+      </div>
+    </label>`).join('');
+  mostrarCheckoutBody(`
+    <div style="padding-top:8px">
+      <button onclick="volverASlot()" style="background:none;border:none;color:var(--ink-muted);cursor:pointer;font-size:13px;padding:0;margin-bottom:16px">← Volver</button>
+      <div style="font-size:16px;font-weight:700;color:var(--ink);margin-bottom:16px">Método de pago</div>
+      ${items || '<p style="color:var(--ink-muted);font-size:13px">No hay tarjetas disponibles.</p>'}
+      <p style="font-size:12px;color:var(--ink-muted);margin:12px 0 16px">Se realizará una verificación 3D Secure al confirmar. Serás redirigido brevemente.</p>
+      <button onclick="confirmarPedidoCheckout()" style="width:100%;padding:14px;background:#00a650;color:#fff;border:none;border-radius:10px;font-weight:700;font-size:15px;cursor:pointer">Confirmar pedido &rarr;</button>
+    </div>`);
+}
+
+function renderConfirmadoStep(pedido) {
+  checkoutStep = 'confirmado';
+  const total = typeof pedido.total === 'number' ? pedido.total.toFixed(2) : pedido.total;
+  mostrarCheckoutBody(`
+    <div style="padding-top:24px;text-align:center">
+      <div style="font-size:48px;margin-bottom:16px">✅</div>
+      <div style="font-size:20px;font-weight:700;color:var(--ink);margin-bottom:8px">Pedido confirmado</div>
+      <div style="font-size:13px;color:var(--ink-muted);margin-bottom:24px">Todo listo. Mercadona se encargará del resto.</div>
+      <div style="background:var(--white);border:1.5px solid var(--border);border-radius:12px;padding:16px;text-align:left;margin-bottom:24px">
+        <div style="display:flex;justify-content:space-between;margin-bottom:8px"><span style="color:var(--ink-muted);font-size:13px">Número de pedido</span><span style="font-weight:700;color:var(--ink)">#${pedido.orderId}</span></div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:8px"><span style="color:var(--ink-muted);font-size:13px">Total</span><span style="font-weight:700;color:var(--ink)">${total}€</span></div>
+        <div style="display:flex;justify-content:space-between"><span style="color:var(--ink-muted);font-size:13px">Entrega estimada</span><span style="font-weight:700;color:var(--ink)">${pedido.estimatedDelivery}</span></div>
+      </div>
+      <button onclick="cerrarCheckoutConfirmado()" style="width:100%;padding:14px;background:#00a650;color:#fff;border:none;border-radius:10px;font-weight:700;font-size:15px;cursor:pointer">Cerrar</button>
+    </div>`);
+}
+
+function cerrarCheckoutConfirmado() {
+  cartItems = [];
+  updateCartBadge();
+  checkoutStep = null;
+  checkoutData = {};
+  document.getElementById('cartOverlay').classList.remove('show');
+  document.getElementById('checkoutBody').style.display = 'none';
+  document.getElementById('checkoutBody').innerHTML = '';
+  document.getElementById('cartBody').style.display = '';
+  document.getElementById('cartFooter').style.display = 'none';
+}
+
+function selectSlotChip(el, slotId, date) {
+  document.querySelectorAll('[data-slot]').forEach(b => {
+    b.style.background = 'var(--white)';
+    b.style.borderColor = 'var(--border)';
+    b.style.color = 'var(--ink)';
+  });
+  el.style.background = '#00a650';
+  el.style.borderColor = '#00a650';
+  el.style.color = '#fff';
+  checkoutData._selectedSlotId = slotId;
+  checkoutData._selectedSlotDate = date;
+}
+
+async function crearSesionMercadona() {
+  const credsRes = await fetch(`${API}/api/usuarios/credenciales`, {
+    headers: { 'Authorization': `Bearer ${await getToken()}` },
+  });
+  if (!credsRes.ok) throw new Error('sin_credenciales');
+  const creds = await credsRes.json();
+  const sesionRes = await fetch(`${API}/api/mercadona/sesion`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${await getToken()}` },
+    body: JSON.stringify({ email: creds.email, password: creds.password }),
+  });
+  if (!sesionRes.ok) {
+    const d = await sesionRes.json();
+    throw new Error(d.message || 'No se pudo iniciar sesión en Mercadona');
+  }
+}
+
+async function iniciarCheckout() {
   const conMercadona = cartItems.filter(i => i.seleccionado !== false && i.mercadona?.id);
   if (conMercadona.length === 0) return toast('No hay productos seleccionados con stock en Mercadona');
 
@@ -998,84 +1161,186 @@ async function irAlCheckout() {
     btn.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="white" stroke-width="2" aria-hidden="true">${loading ? '<circle cx="12" cy="12" r="10"/>' : '<path d="M5 12h14M12 5l7 7-7 7"/>'}</svg> ${text}`;
   };
 
-  setBtnState(true, 'Preparando carrito…');
+  setBtnState(true, 'Iniciando checkout…');
 
   try {
-    const codigoPostal = session?.user?.user_metadata?.codigo_postal || '28001';
-
-    // mercadonaQuantity() converts weight/volume amounts to 1 package
-    // so "500g de carne" → quantity:1 instead of quantity:500
+    // First: sync cart to Mercadona backend
     const productos = conMercadona.map(i => ({
       product_id: String(i.mercadona.id),
       quantity: mercadonaQuantity(i.cantidad, i.unidad),
     }));
 
-    const res = await fetch(`${API}/api/mercadona/checkout`, {
+    const cartRes = await fetch(`${API}/api/mercadona/checkout`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${await getToken()}` },
-      body: JSON.stringify({ productos, codigoPostal }),
+      body: JSON.stringify({ productos }),
     });
-    const data = await res.json();
+    const cartData = await cartRes.json();
 
-    if (res.status === 400 && data.error === 'sin_credenciales') {
-      document.getElementById('credsForm').style.display = 'flex';
-      setBtnState(false, 'Ir al checkout de Mercadona');
-      return;
-    }
-
-    // No active session → create one silently using stored credentials, then retry
-    if (res.status === 401 && data.error === 'sin_sesion') {
-      setBtnState(true, 'Iniciando sesión en Mercadona… (15-20s)');
+    if (cartRes.status === 401 && cartData.error === 'sin_sesion') {
+      setBtnState(true, 'Iniciando sesión… (15-20s)');
       toast('Autenticando con Mercadona, por favor espera…');
-      const credsRes = await fetch(`${API}/api/usuarios/credenciales`, {
-        headers: { 'Authorization': `Bearer ${await getToken()}` },
-      });
-      if (!credsRes.ok) {
-        document.getElementById('credsForm').style.display = 'flex';
-        setBtnState(false, 'Ir al checkout de Mercadona');
-        return;
-      }
-      const creds = await credsRes.json();
-      const sesionRes = await fetch(`${API}/api/mercadona/sesion`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${await getToken()}` },
-        body: JSON.stringify({ email: creds.email, password: creds.password }),
-      });
-      if (!sesionRes.ok) {
-        const sesionData = await sesionRes.json();
-        throw new Error(sesionData.message || 'No se pudo iniciar sesión en Mercadona');
-      }
-      // Retry checkout with the new session
-      setBtnState(true, 'Preparando carrito…');
+      await crearSesionMercadona();
       const retry = await fetch(`${API}/api/mercadona/checkout`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${await getToken()}` },
         body: JSON.stringify({ productos }),
       });
-      const retryData = await retry.json();
-      if (!retry.ok) throw new Error(retryData.message || `Error ${retry.status}`);
-      setBtnState(false, '✓ Carrito listo — abriendo Mercadona');
-      toast(`✓ ${conMercadona.length} productos añadidos a tu cuenta de Mercadona`);
-      setTimeout(() => {
-        window.open('https://tienda.mercadona.es/checkout/', '_blank');
-        document.getElementById('cartOverlay').classList.remove('show');
-      }, 500);
-      return;
+      if (!retry.ok) {
+        const rd = await retry.json();
+        throw new Error(rd.message || `Error ${retry.status}`);
+      }
+    } else if (!cartRes.ok) {
+      if (cartRes.status === 400 && cartData.error === 'sin_credenciales') {
+        document.getElementById('credsForm').style.display = 'flex';
+        setBtnState(false, 'Ir al checkout de Mercadona');
+        return;
+      }
+      throw new Error(cartData.message || `Error ${cartRes.status}`);
     }
 
-    if (!res.ok) throw new Error(data.message || `Error ${res.status}`);
+    // Now start the checkout flow
+    setBtnState(true, 'Cargando direcciones…');
+    let iniRes = await fetch(`${API}/api/mercadona/checkout/iniciar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${await getToken()}` },
+      body: '{}',
+    });
+    let iniData = await iniRes.json();
 
-    setBtnState(false, '✓ Carrito listo — abriendo Mercadona');
-    toast(`✓ ${conMercadona.length} productos añadidos a tu cuenta de Mercadona`);
-    setTimeout(() => {
-      window.open('https://tienda.mercadona.es/checkout/', '_blank');
-      document.getElementById('cartOverlay').classList.remove('show');
-    }, 500);
+    if (iniRes.status === 401 && iniData.error === 'sin_sesion') {
+      await crearSesionMercadona();
+      iniRes = await fetch(`${API}/api/mercadona/checkout/iniciar`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${await getToken()}` },
+        body: '{}',
+      });
+      iniData = await iniRes.json();
+    }
 
-  } catch(err) {
-    toast(`Error: ${err.message}`, true);
+    if (!iniRes.ok) throw new Error(iniData.error || `Error ${iniRes.status}`);
+
+    checkoutData = { checkoutId: iniData.checkoutId, direcciones: iniData.direcciones, slots: iniData.slots || [] };
+    setBtnState(false, 'Ir al checkout de Mercadona');
+    renderDireccionStep(iniData.direcciones);
+
+  } catch (err) {
+    toast(`Error: ${err.message}`);
     setBtnState(false, 'Ir al checkout de Mercadona');
   }
+}
+
+async function elegirDireccion() {
+  const radio = document.querySelector('input[name="ckDir"]:checked');
+  if (!radio) return toast('Selecciona una dirección');
+  const addressId = radio.value;
+
+  const btn = document.querySelector('#checkoutBody button:last-of-type');
+  if (btn) { btn.disabled = true; btn.textContent = 'Cargando franjas…'; }
+
+  try {
+    const res = await fetch(`${API}/api/mercadona/checkout/direccion`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${await getToken()}` },
+      body: JSON.stringify({ addressId }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+    checkoutData.slots = data.slots;
+    renderSlotStep(data.slots);
+  } catch (err) {
+    toast(`Error: ${err.message}`);
+    if (btn) { btn.disabled = false; btn.innerHTML = 'Continuar &rarr;'; }
+  }
+}
+
+async function elegirSlot() {
+  const slotId = checkoutData._selectedSlotId;
+  const date = checkoutData._selectedSlotDate;
+
+  // Fallback: pick first available chip if user hasn't clicked one
+  if (!slotId) {
+    const firstChip = document.querySelector('[data-slot]');
+    if (!firstChip) return toast('No hay franjas disponibles');
+    selectSlotChip(firstChip, firstChip.dataset.slot, firstChip.dataset.date);
+    return elegirSlot();
+  }
+
+  const btn = document.querySelector('#checkoutBody button:last-of-type');
+  if (btn) { btn.disabled = true; btn.textContent = 'Cargando métodos de pago…'; }
+
+  try {
+    const res = await fetch(`${API}/api/mercadona/checkout/slot`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${await getToken()}` },
+      body: JSON.stringify({ slotId, date }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+    checkoutData.tarjetas = data.tarjetas;
+    renderPagoStep(data.tarjetas);
+  } catch (err) {
+    toast(`Error: ${err.message}`);
+    if (btn) { btn.disabled = false; btn.innerHTML = 'Continuar &rarr;'; }
+  }
+}
+
+async function confirmarPedidoCheckout() {
+  const btn = document.querySelector('#checkoutBody button:last-of-type');
+  if (btn) { btn.disabled = true; btn.textContent = 'Confirmando pedido…'; }
+
+  try {
+    const selectedCard = document.querySelector('input[name="ckCard"]:checked');
+    const cardId = selectedCard?.value || null;
+    const browser = {
+      screenHeight: window.screen.height,
+      screenWidth: window.screen.width,
+      colorDepth: window.screen.colorDepth,
+      tz: new Date().getTimezoneOffset(),
+      language: navigator.language,
+      javaEnabled: false,
+    };
+    const res = await fetch(`${API}/api/mercadona/checkout/confirmar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${await getToken()}` },
+      body: JSON.stringify({ cardId, browser }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+
+    if (data.confirmed) {
+      // Direct confirmation (no 3DS needed)
+      renderConfirmadoStep({ orderId: data.orderId, total: '', estimatedDelivery: '' });
+    } else if (data.authRequired && data.authParams) {
+      // 3DS required — submit a form to the bank's authentication URL
+      const params = data.authParams;
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = params.URL_Base;
+      form.style.display = 'none';
+      const SKIP_KEYS = new Set(['URL_Base']);
+      for (const [key, val] of Object.entries(params)) {
+        if (SKIP_KEYS.has(key)) continue;
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = key;
+        input.value = String(val);
+        form.appendChild(input);
+      }
+      document.body.appendChild(form);
+      form.submit();
+    } else {
+      throw new Error('Respuesta inesperada del servidor');
+    }
+  } catch (err) {
+    toast(`Error: ${err.message}`);
+    if (btn) { btn.disabled = false; btn.innerHTML = 'Confirmar pedido &rarr;'; }
+  }
+}
+
+// Keep irAlCheckout as an alias (called from guardarCredenciales after saving creds)
+async function irAlCheckout() {
+  return iniciarCheckout();
 }
 
 // ── INIT ──
@@ -1091,6 +1356,39 @@ async function init() {
     cargarListas();
     comprobarConexion();
     setInterval(comprobarConexion, 10000);
+
+    // Handle 3DS callback after payment authentication
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('checkout_ok')) {
+      window.history.replaceState({}, '', '/app.html');
+      document.getElementById('cartOverlay').classList.add('show');
+
+      // If the server already confirmed the order and passed orderId in the URL, show it directly
+      const orderId = params.get('orderId');
+      if (orderId) {
+        renderConfirmadoStep({ orderId, total: '', estimatedDelivery: '' });
+      } else {
+        // Fallback: poll estado endpoint
+        mostrarCheckoutBody(`<div style="padding:40px;text-align:center;color:var(--ink-muted)">Verificando pedido…</div>`);
+        try {
+          const res = await fetch(`${API}/api/mercadona/checkout/estado`, {
+            headers: { 'Authorization': `Bearer ${await getToken()}` },
+          });
+          const data = await res.json();
+          if (res.ok && data.orderId) {
+            renderConfirmadoStep({ orderId: data.orderId, total: '', estimatedDelivery: '' });
+          } else {
+            mostrarCheckoutBody(`<div style="padding:40px;text-align:center"><div style="font-size:36px;margin-bottom:12px">✅</div><div style="font-weight:700;font-size:18px">Pago autenticado</div><div style="color:var(--ink-muted);font-size:13px;margin-top:8px">Mercadona procesará tu pedido en breve. Revisa tu cuenta en tienda.mercadona.es.</div><button onclick="cerrarCarrito()" style="margin-top:24px;padding:12px 24px;background:#00a650;color:#fff;border:none;border-radius:10px;font-weight:700;cursor:pointer">Cerrar</button></div>`);
+          }
+        } catch {
+          toast('Pago autenticado. Revisa tu cuenta de Mercadona para confirmar el pedido.');
+          document.getElementById('cartOverlay').classList.remove('show');
+        }
+      }
+    } else if (params.has('checkout_ko')) {
+      window.history.replaceState({}, '', '/app.html');
+      toast('La autenticación de pago falló. Inténtalo de nuevo.');
+    }
   } catch(err) {
     document.getElementById('userName').textContent = 'Error';
     setStatus('Error al iniciar sesión', true);

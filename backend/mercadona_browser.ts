@@ -120,16 +120,21 @@ export async function authenticateMercadonaBrowser(
   email: string,
   password: string,
   wh: string,
-  launcher: BrowserLauncher = defaultLauncher,
+  launcher?: BrowserLauncher,
   codigoPostal = '28001',
   userId = 'default',
 ): Promise<MercadonaBrowserTokens> {
   let browser: Browser | null = null
 
   try {
-    browser = await launcher()
-
     const statePath = storageStatePath(userId)
+    const hasSavedState = existsSync(statePath)
+
+    // First login (no saved cookies): use headed so reCAPTCHA passes visually
+    // Subsequent logins: headless with saved cookies (reCAPTCHA trusts the profile)
+    const effectiveLauncher = launcher ?? (hasSavedState ? defaultLauncher : headedLauncher)
+    browser = await effectiveLauncher()
+
     const contextOptions: any = {
       userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
       locale: 'es-ES',
@@ -137,8 +142,6 @@ export async function authenticateMercadonaBrowser(
       viewport: { width: 1280, height: 800 },
       extraHTTPHeaders: { 'Accept-Language': 'es-ES,es;q=0.9' },
     }
-    // Load saved cookies/localStorage if available (keeps reCAPTCHA trust)
-    const hasSavedState = existsSync(statePath)
     if (hasSavedState) {
       contextOptions.storageState = statePath
     }
@@ -153,7 +156,15 @@ export async function authenticateMercadonaBrowser(
 
     // Navigate
     await page.goto(`${MERCADONA_URL}/?lang=es&wh=${wh}`, { waitUntil: 'domcontentloaded', timeout: NAV_TIMEOUT_MS })
-    await page.waitForTimeout(3000)
+    await page.waitForTimeout(2000)
+
+    // ── Fast path: if saved state already has a valid MO-user token, return immediately ──
+    const existingRaw = await page.evaluate(() => localStorage.getItem('MO-user'))
+    const existing = parseMOUser(existingRaw)
+    if (existing) {
+      await context.storageState({ path: statePath })
+      return existing
+    }
 
     // ── Step 0a: accept cookie consent banner if present ──
     const cookieBtn = page.locator('button:has-text("Aceptar")').first()
