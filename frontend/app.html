@@ -82,10 +82,18 @@ html,body{
 .btn-new:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-light)}
 .btn-new:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .sidebar-section{
-  padding:16px 16px 6px;
+  padding:14px 12px 6px;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  min-width:0;
+}
+.sidebar-section-label{
   font-size:10px;font-weight:600;
   text-transform:uppercase;letter-spacing:1.2px;
   color:var(--ink-muted);
+  white-space:nowrap;flex-shrink:0;
+}
+.sidebar-section-actions{
+  display:flex;align-items:center;gap:4px;flex-shrink:0;
 }
 .listas-list{flex:1;overflow-y:auto;padding:4px 8px 8px}
 .lista-item{
@@ -511,6 +519,26 @@ html,body{
 .modal-item-name{font-size:12px;font-weight:500;color:var(--ink);line-height:1.3}
 .modal-item-qty{font-size:11px;color:var(--accent);font-weight:600}
 .modal-empty{text-align:center;padding:32px;color:var(--ink-muted);font-size:14px}
+.modal-footer{padding:16px 24px;border-top:1px solid var(--border);display:flex;justify-content:flex-end}
+.btn-delete-lista{background:none;border:1px solid #fca5a5;color:#dc2626;border-radius:10px;padding:8px 16px;font-size:13px;font-weight:600;cursor:pointer;transition:background 0.15s,color 0.15s}
+.btn-delete-lista:hover{background:#fef2f2;border-color:#dc2626}
+
+/* ── MULTI-SELECT ── */
+.btn-select{background:none;border:1px solid var(--border);color:var(--ink-muted);border-radius:8px;padding:4px 9px;font-size:11px;font-weight:500;cursor:pointer;white-space:nowrap;transition:border-color 0.15s,color 0.15s,background 0.15s;touch-action:manipulation;font-family:'Plus Jakarta Sans',sans-serif}
+.btn-select:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-light)}
+.btn-select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* + Nueva inside the section row */
+.sidebar-section-actions .btn-new{padding:4px 9px;font-size:11px;border-radius:8px}
+.select-bar{padding:8px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--bg);gap:8px}
+.select-all-label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-muted);cursor:pointer;user-select:none;flex:1}
+.btn-delete-sel{background:#dc2626;color:white;border:none;border-radius:8px;padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer;transition:background 0.15s;white-space:nowrap}
+.btn-delete-sel:disabled{background:#fca5a5;cursor:not-allowed}
+.btn-delete-sel:not(:disabled):hover{background:#b91c1c}
+.lista-item.selected{background:var(--accent-light)}
+.lista-chk{width:18px;height:18px;border-radius:50%;border:2px solid var(--border);flex-shrink:0;display:none;align-items:center;justify-content:center;font-size:10px;color:transparent;background:white;transition:background 0.15s,border-color 0.15s,color 0.15s}
+#listasList.select-mode .lista-chk{display:flex}
+#listasList.select-mode .lista-item-icon{display:none}
+.lista-item.selected .lista-chk{background:var(--accent);border-color:var(--accent);color:white}
 
 /* CART */
 .cart-section{margin-bottom:20px}
@@ -698,9 +726,21 @@ html,body{
   <div class="sidebar">
     <div class="sidebar-header">
       <a class="logo" href="#"><div class="logo-icon" aria-hidden="true">🧺</div>Cesta AI</a>
-      <button class="btn-new" onclick="nuevaLista()">+ Nueva</button>
     </div>
-    <div class="sidebar-section">Mis listas</div>
+    <div class="sidebar-section">
+      <span class="sidebar-section-label">Mis listas</span>
+      <div class="sidebar-section-actions">
+        <button class="btn-select" id="btnSelectMode" onclick="toggleSeleccionMode()">Seleccionar</button>
+        <button class="btn-new" id="btnNew" onclick="nuevaLista()">+ Nueva</button>
+      </div>
+    </div>
+    <div id="selectBar" style="display:none" class="select-bar">
+      <label class="select-all-label">
+        <input type="checkbox" id="checkSelectAll" onchange="toggleSelectAll(this.checked)">
+        Seleccionar todo
+      </label>
+      <button class="btn-delete-sel" id="btnDeleteSel" onclick="eliminarSeleccionadas()" disabled>Eliminar</button>
+    </div>
     <div class="listas-list" id="listasList">
       <div style="padding:20px 8px;text-align:center;color:var(--ink-muted);font-size:13px">Cargando…</div>
     </div>
@@ -792,6 +832,9 @@ html,body{
     </div>
     <div class="modal-meta" id="modalMeta"></div>
     <div class="modal-body" id="modalBody"></div>
+    <div class="modal-footer">
+      <button class="btn-delete-lista" id="btnDeleteLista" aria-label="Eliminar lista" onclick="eliminarLista()">Eliminar lista</button>
+    </div>
   </div>
 </div>
 
@@ -838,6 +881,8 @@ const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 let session = null;
 let listaActualId = null;
 let listas = [];
+let modoSeleccion = false;
+const seleccionIds = new Set();
 let cartItems = [];
 let historialChat = [];
 let checkoutStep = null; // null | 'direccion' | 'slot' | 'pago' | 'confirmado'
@@ -1586,7 +1631,10 @@ async function cargarListas() {
     }
     c.innerHTML = listas.map(l => {
       const items = Array.isArray(l.items) ? l.items : [];
-      return `<div class="lista-item ${l.id === listaActualId ? 'active' : ''}" tabindex="0" role="button" onclick="seleccionarLista('${l.id}', this)" onkeydown="if(event.key==='Enter'||event.key===' ')seleccionarLista('${l.id}', this)">
+      const isActive = l.id === listaActualId && !modoSeleccion;
+      const isSelected = seleccionIds.has(l.id);
+      return `<div class="lista-item ${isActive ? 'active' : ''} ${isSelected ? 'selected' : ''}" data-id="${l.id}" tabindex="0" role="button" onclick="handleListaClick('${l.id}', this)" onkeydown="if(event.key==='Enter'||event.key===' ')handleListaClick('${l.id}', this)">
+        <div class="lista-chk" aria-hidden="true">✓</div>
         <div class="lista-item-icon" aria-hidden="true">🧺</div>
         <div class="lista-item-info">
           <div class="lista-item-name">${l.nombre}</div>
@@ -1633,6 +1681,113 @@ function abrirModal(lista) {
 function cerrarModal(e) {
   if (e && e.target !== document.getElementById('modalOverlay')) return;
   document.getElementById('modalOverlay').classList.remove('show');
+}
+
+async function eliminarLista() {
+  if (!listaActualId) return;
+  if (!confirm('¿Eliminar esta lista? Esta acción no se puede deshacer.')) return;
+  try {
+    const res = await fetch(`${API}/api/listas/${listaActualId}`, {
+      method: 'DELETE',
+      headers: { 'Authorization': `Bearer ${await getToken()}` },
+    });
+    if (!res.ok) throw new Error(res.status.toString());
+    document.getElementById('modalOverlay').classList.remove('show');
+    listaActualId = null;
+    document.getElementById('topbarTitle').textContent = 'Nueva compra';
+    await cargarListas();
+  } catch (err) {
+    setStatus('Error al eliminar la lista', true);
+  }
+}
+
+// ── MULTI-SELECT ──
+
+function handleListaClick(id, el) {
+  if (modoSeleccion) {
+    toggleItemSelection(id, el);
+  } else {
+    seleccionarLista(id, el);
+  }
+}
+
+function toggleSeleccionMode() {
+  modoSeleccion = !modoSeleccion;
+  seleccionIds.clear();
+  document.getElementById('selectBar').style.display = modoSeleccion ? 'flex' : 'none';
+  document.getElementById('btnSelectMode').textContent = modoSeleccion ? 'Cancelar' : 'Seleccionar';
+  document.getElementById('btnNew').style.display = modoSeleccion ? 'none' : '';
+  document.getElementById('listasList').classList.toggle('select-mode', modoSeleccion);
+  if (!modoSeleccion) {
+    document.querySelectorAll('.lista-item.selected').forEach(el => el.classList.remove('selected'));
+  }
+  actualizarBotonesSeleccion();
+}
+
+function toggleItemSelection(id, el) {
+  if (seleccionIds.has(id)) {
+    seleccionIds.delete(id);
+    el.classList.remove('selected');
+  } else {
+    seleccionIds.add(id);
+    el.classList.add('selected');
+  }
+  actualizarBotonesSeleccion();
+}
+
+function toggleSelectAll(checked) {
+  seleccionIds.clear();
+  document.querySelectorAll('#listasList .lista-item').forEach(el => {
+    const id = el.dataset.id;
+    if (!id) return;
+    if (checked) {
+      seleccionIds.add(id);
+      el.classList.add('selected');
+    } else {
+      el.classList.remove('selected');
+    }
+  });
+  actualizarBotonesSeleccion();
+}
+
+function actualizarBotonesSeleccion() {
+  const count = seleccionIds.size;
+  const btn = document.getElementById('btnDeleteSel');
+  if (btn) {
+    btn.disabled = count === 0;
+    btn.textContent = count > 0 ? `Eliminar (${count})` : 'Eliminar';
+  }
+  const checkAll = document.getElementById('checkSelectAll');
+  if (checkAll) {
+    checkAll.indeterminate = count > 0 && count < listas.length;
+    checkAll.checked = listas.length > 0 && count === listas.length;
+  }
+}
+
+async function eliminarSeleccionadas() {
+  const ids = [...seleccionIds];
+  if (ids.length === 0) return;
+  const msg = ids.length === 1
+    ? '¿Eliminar esta lista? Esta acción no se puede deshacer.'
+    : `¿Eliminar ${ids.length} listas? Esta acción no se puede deshacer.`;
+  if (!confirm(msg)) return;
+  try {
+    const token = await getToken();
+    await Promise.all(ids.map(id =>
+      fetch(`${API}/api/listas/${id}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` },
+      }).then(res => { if (!res.ok) throw new Error(res.status.toString()); })
+    ));
+    if (ids.includes(listaActualId)) {
+      listaActualId = null;
+      document.getElementById('topbarTitle').textContent = 'Nueva compra';
+    }
+    toggleSeleccionMode(); // exit select mode
+    await cargarListas();
+  } catch (err) {
+    setStatus('Error al eliminar las listas seleccionadas', true);
+  }
 }
 
 function nuevaLista() {

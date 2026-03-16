@@ -195,6 +195,22 @@ app.post('/api/listas', async (req, reply) => {
   return reply.status(201).send(nueva)
 })
 
+// DELETE /api/listas/:id — Eliminar una lista
+app.delete('/api/listas/:id', async (req, reply) => {
+  const user = await verificarUsuario(req)
+  const { id } = req.params as { id: string }
+
+  const [eliminada] = await db.delete(listasCompra)
+    .where(and(
+      eq(listasCompra.id, id),
+      eq(listasCompra.userId, user.id),
+    ))
+    .returning()
+
+  if (!eliminada) return reply.status(404).send({ error: 'Lista no encontrada' })
+  return reply.status(204).send()
+})
+
 // PATCH /api/listas/:id — Modificar una lista existente
 app.patch('/api/listas/:id', async (req, reply) => {
   const user = await verificarUsuario(req)
