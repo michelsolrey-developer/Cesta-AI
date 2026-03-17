@@ -336,7 +336,7 @@ export const mercadonaRoutes: FastifyPluginAsync = async (app) => {
     const { existsSync } = await import('fs')
     const { join } = await import('path')
 
-    const statePath = join(process.cwd(), '.mercadona-sessions', `${user.id}.json`)
+    const statePath = join(process.cwd(), 'backend', 'mercadona', 'sessions', `${user.id}.json`)
     if (!existsSync(statePath)) return reply.status(400).send({ error: 'sin_estado_browser' })
 
     const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })

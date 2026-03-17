@@ -7,7 +7,7 @@ node_modules/
 .credentials
 *.key
 *.pem
-.mercadona-sessions/
+backend/mercadona/sessions/
 
 # Build output
 dist/

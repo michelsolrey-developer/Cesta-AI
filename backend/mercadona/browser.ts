@@ -39,7 +39,7 @@ export interface MercadonaBrowserTokens {
 const MERCADONA_URL = 'https://tienda.mercadona.es'
 const AUTH_TIMEOUT_MS = 60_000
 const NAV_TIMEOUT_MS  = 30_000
-const STORAGE_DIR = join(process.cwd(), '.mercadona-sessions')
+const STORAGE_DIR = join(process.cwd(), 'backend', 'mercadona', 'sessions')
 
 // ─────────────────────────────────────────────
 // Storage state helpers (persist reCAPTCHA cookies between sessions)
