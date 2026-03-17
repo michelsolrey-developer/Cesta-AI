@@ -5,12 +5,13 @@ interface ModalProps {
   open: boolean
   onClose: () => void
   title: string
+  titleNode?: React.ReactNode
   children: React.ReactNode
   footer?: React.ReactNode
   'aria-label'?: string
 }
 
-export function Modal({ open, onClose, title, children, footer, 'aria-label': ariaLabel }: ModalProps) {
+export function Modal({ open, onClose, title, titleNode, children, footer, 'aria-label': ariaLabel }: ModalProps) {
   const overlayRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -36,7 +37,7 @@ export function Modal({ open, onClose, title, children, footer, 'aria-label': ar
     >
       <div className={styles.modal}>
         <div className={styles.header}>
-          <div className={styles.title}>{title}</div>
+          {titleNode ?? <div className={styles.title}>{title}</div>}
           <button className={styles.closeBtn} aria-label="Cerrar" onClick={onClose}>
             ✕
           </button>

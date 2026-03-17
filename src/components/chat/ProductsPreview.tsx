@@ -10,6 +10,7 @@ import type { ListaItem } from '../../types'
 interface Props {
   items: ListaItem[]
   listaNombre?: string
+  initialAdded?: boolean
 }
 
 function MiniCard({ item }: { item: ListaItem }) {
@@ -49,9 +50,9 @@ function MiniCard({ item }: { item: ListaItem }) {
   )
 }
 
-export function ProductsPreview({ items, listaNombre }: Props) {
+export function ProductsPreview({ items, listaNombre, initialAdded = false }: Props) {
   const [modalOpen, setModalOpen] = useState(false)
-  const [quickAdded, setQuickAdded] = useState(false)
+  const [quickAdded, setQuickAdded] = useState(initialAdded)
   const { addItems } = useCartStore()
   const { showToast } = useUiStore()
 

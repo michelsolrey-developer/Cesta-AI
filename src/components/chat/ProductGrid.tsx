@@ -43,9 +43,15 @@ function useProductGrid() {
 
 // ── Provider (rule 2.1: only place that knows how state is managed) ───────────
 
+const WEIGHT_UNITS = new Set(['gramos', 'g', 'kg', 'litros', 'l', 'ml', 'mililitros', 'cl'])
+
 function Provider({ items, children }: { items: ListaItem[]; children: ReactNode }) {
   const [quantities, setQuantities] = useState<number[]>(() =>
-    items.map((i) => Math.max(1, Number(i.cantidad) || 1))
+    items.map((i) => {
+      // Weight-based amounts (e.g. 600g of rice) → always 1 unit to buy in Mercadona
+      if (WEIGHT_UNITS.has((i.unidad || '').toLowerCase())) return 1
+      return Math.max(1, Number(i.cantidad) || 1)
+    })
   )
 
   function changeQty(idx: number, delta: number) {

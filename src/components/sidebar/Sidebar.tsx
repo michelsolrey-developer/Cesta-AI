@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useUiStore } from '../../store/uiStore'
 import { useListas, useDeleteListas } from '../../hooks/useListas'
+import { renameLista } from '../../lib/api'
 import styles from './Sidebar.module.css'
 import { ListaItem } from './ListaItem'
 import { SelectBar } from './SelectBar'
@@ -28,10 +29,11 @@ export function Sidebar({ user, onListaClick, onNuevaLista }: SidebarProps) {
     openListaModal,
   } = useUiStore()
 
-  const { listas } = useListas()
+  const { listas, refetch } = useListas()
   const deleteListasMutation = useDeleteListas()
 
-  const allIds = listas.map((l) => l.id)
+  const sortedListas = [...listas].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+  const allIds = sortedListas.map((l) => l.id)
   const nombre = user.user_metadata?.nombre || user.user_metadata?.full_name || undefined
 
   async function handleLogout() {
@@ -49,6 +51,13 @@ export function Sidebar({ user, onListaClick, onNuevaLista }: SidebarProps) {
         openListaModal(lista)
       }
     }
+  }
+
+  async function handleRename(id: string, nombre: string) {
+    const { data } = await supabase.auth.getSession()
+    const token = data.session?.access_token ?? ''
+    await renameLista(token, id, nombre)
+    refetch()
   }
 
   async function handleDeleteSelected() {
@@ -112,7 +121,7 @@ export function Sidebar({ user, onListaClick, onNuevaLista }: SidebarProps) {
             Sin listas aún.<br />¡Crea tu primera!
           </div>
         ) : (
-          listas.map((lista) => (
+          sortedListas.map((lista) => (
             <ListaItem
               key={lista.id}
               lista={lista}
@@ -120,6 +129,7 @@ export function Sidebar({ user, onListaClick, onNuevaLista }: SidebarProps) {
               isSelected={seleccionIds.has(lista.id)}
               modoSeleccion={modoSeleccion}
               onClick={() => handleListaClick(lista.id)}
+              onRename={handleRename}
             />
           ))
         )}

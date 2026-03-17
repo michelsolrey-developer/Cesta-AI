@@ -91,6 +91,13 @@ export async function deleteLista(token: string, id: string): Promise<void> {
   return request<void>(`/api/listas/${id}`, token, { method: 'DELETE' })
 }
 
+export async function renameLista(token: string, id: string, nombre: string): Promise<Lista> {
+  return request<Lista>(`/api/listas/${id}`, token, {
+    method: 'PATCH',
+    body: JSON.stringify({ nombre }),
+  })
+}
+
 export async function deleteListas(token: string, ids: string[]): Promise<void> {
   await Promise.all(ids.map((id) => deleteLista(token, id)))
 }

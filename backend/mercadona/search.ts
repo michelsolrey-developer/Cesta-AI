@@ -57,7 +57,7 @@ export async function buscarProductoMercadona(
         'x-algolia-api-key': ALGOLIA_API_KEY,
         'x-algolia-application-id': ALGOLIA_APP_ID,
       },
-      body: JSON.stringify({ query, hitsPerPage: 1 }),
+      body: JSON.stringify({ query, hitsPerPage: 5 }),
     })
 
     if (!res.ok) {
@@ -69,7 +69,24 @@ export async function buscarProductoMercadona(
     const hits: any[] = data.hits || []
     if (hits.length === 0) return null
 
-    const p = hits[0]
+    // Filter out non-food products (cleaning, hygiene) unless the query explicitly targets them.
+    // Mercadona's Algolia index mixes food and household items; a generic term like "vinagre"
+    // would otherwise return "Vinagre de Limpieza" (Bosque Verde) before rice vinegar.
+    const CLEANING_BRANDS = ['bosque verde', 'deliplus', 'compy']
+    const isCleaningQuery = /limpi|fregasuelo|lej[ií]a|detergent|desengras|suavizante|amoniaco|desinfect/i.test(query)
+    const isFoodQuery = !isCleaningQuery
+
+    const foodHits = isFoodQuery
+      ? hits.filter((h: any) => {
+          const brand = (h.brand || '').toLowerCase()
+          const name = (h.display_name || '').toLowerCase()
+          const isHousehold = CLEANING_BRANDS.some(b => brand.includes(b)) ||
+            /limpi|fregasuelo|lej[ií]a|detergent|desengras|suavizante/i.test(name)
+          return !isHousehold
+        })
+      : hits
+
+    const p = (foodHits.length > 0 ? foodHits[0] : hits[0])
     const id = p.id ?? p.objectID
     const slug = p.slug || ''
     const precio = parseFloat(p.price_instructions?.unit_price || '0')

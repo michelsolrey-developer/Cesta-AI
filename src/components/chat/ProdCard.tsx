@@ -85,7 +85,7 @@ export function ProdCard({ item, quantity, onQuantityChange }: ProdCardProps) {
           </button>
           <div className={styles.stepCenter}>
             <span className={styles.stepCount}>{quantity}</span>
-            <span className={styles.stepUnit}>{item.unidad || 'ud.'}</span>
+            <span className={styles.stepUnit}>{quantity === 1 ? 'unidad' : 'unidades'}</span>
           </div>
           <button
             className={styles.stepBtn}

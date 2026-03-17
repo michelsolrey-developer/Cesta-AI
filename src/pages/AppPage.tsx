@@ -10,7 +10,7 @@ import { CartModal } from '../components/cart/CartModal'
 import { Toast } from '../components/ui/Toast'
 import { useListas } from '../hooks/useListas'
 import { Modal } from '../components/ui/Modal'
-import { checkHealth, deleteLista } from '../lib/api'
+import { checkHealth, deleteLista, renameLista } from '../lib/api'
 import { use3DSCallback } from '../hooks/use3DSCallback'
 import { supabase } from '../lib/supabase'
 
@@ -20,12 +20,14 @@ export function AppPage() {
   const { session, loading } = useAuth()
   const { listas, refetch: refetchListas } = useListas()
   const [pendingDelete, setPendingDelete] = useState<{ id: string; nombre: string } | null>(null)
+  const [editingTitle, setEditingTitle] = useState(false)
+  const [draftTitle, setDraftTitle] = useState('')
+  const titleInputRef = useRef<HTMLInputElement>(null)
 
   const {
     statusMsg,
     statusError,
     topbarTitle,
-    listaActualId,
     modalListaOpen,
     modalListaData,
     setStatus,
@@ -80,6 +82,22 @@ export function AppPage() {
 
   const user = session.user
   const cartCount = cartItems.length
+
+  async function commitTitleRename() {
+    const trimmed = draftTitle.trim()
+    if (trimmed && modalListaData && trimmed !== modalListaData.nombre) {
+      const { data } = await supabase.auth.getSession()
+      const token = data.session?.access_token ?? ''
+      await renameLista(token, modalListaData.id, trimmed)
+      refetchListas()
+    }
+    setEditingTitle(false)
+  }
+
+  function handleTitleKeyDown(e: React.KeyboardEvent) {
+    if (e.key === 'Enter') commitTitleRename()
+    if (e.key === 'Escape') setEditingTitle(false)
+  }
 
   // Lista modal content
   const listaItems = Array.isArray(modalListaData?.items)
@@ -194,6 +212,40 @@ export function AppPage() {
           open={modalListaOpen}
           onClose={closeListaModal}
           title={modalListaData.nombre}
+          titleNode={
+            editingTitle ? (
+              <input
+                ref={titleInputRef}
+                value={draftTitle}
+                onChange={(e) => setDraftTitle(e.target.value)}
+                onBlur={commitTitleRename}
+                onKeyDown={handleTitleKeyDown}
+                autoFocus
+                style={{
+                  fontSize: 17,
+                  fontWeight: 700,
+                  color: 'var(--ink)',
+                  fontFamily: 'inherit',
+                  letterSpacing: '-0.2px',
+                  background: 'var(--bg)',
+                  border: '1px solid var(--accent)',
+                  borderRadius: 8,
+                  padding: '2px 8px',
+                  outline: 'none',
+                  width: '100%',
+                  maxWidth: 320,
+                }}
+              />
+            ) : (
+              <div
+                style={{ fontSize: 17, fontWeight: 700, color: 'var(--ink)', letterSpacing: '-0.2px', cursor: 'text' }}
+                onDoubleClick={() => { setDraftTitle(modalListaData.nombre); setEditingTitle(true); setTimeout(() => titleInputRef.current?.select(), 0) }}
+                title="Doble clic para renombrar"
+              >
+                {modalListaData.nombre}
+              </div>
+            )
+          }
           footer={
             <button
               style={{
@@ -207,7 +259,7 @@ export function AppPage() {
                 cursor: 'pointer',
                 fontFamily: 'inherit',
               }}
-              onClick={() => setPendingDelete({ id: modalListaData.id, nombre: modalListaData.nombre })}
+              onClick={() => { closeListaModal(); setPendingDelete({ id: modalListaData.id, nombre: modalListaData.nombre }) }}
             >
               Eliminar lista
             </button>
@@ -222,14 +274,43 @@ export function AppPage() {
               Esta lista no tiene productos.
             </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 8 }}>
-              {listaItems.map((item: { nombre: string; cantidad: number; unidad?: string }, idx: number) => (
-                <div key={idx} style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 14, padding: 12, display: 'flex', flexDirection: 'column', gap: 4, textAlign: 'center' }}>
-                  <div style={{ fontSize: 22 }} aria-hidden="true">{getEmoji(item.nombre)}</div>
-                  <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--ink)', lineHeight: 1.3 }}>{item.nombre}</div>
-                  <div style={{ fontSize: 11, color: 'var(--accent)', fontWeight: 600 }}>{item.cantidad} {item.unidad || 'ud.'}</div>
-                </div>
-              ))}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 10 }}>
+              {listaItems.map((item: { nombre: string; cantidad: number; unidad?: string; mercadona?: { imagen?: string; nombre?: string } | null }, idx: number) => {
+                const imgSrc = item.mercadona?.imagen
+                const displayName = item.mercadona?.nombre || item.nombre
+                const unitLabel = item.cantidad === 1 ? 'unidad' : 'unidades'
+                return (
+                  <div key={idx} style={{ background: 'var(--white, #fff)', border: '1px solid var(--border)', borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
+                    {/* Image area */}
+                    <div style={{ background: 'var(--bg)', width: '100%', aspectRatio: '1', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      {imgSrc ? (
+                        <img
+                          src={imgSrc}
+                          alt={displayName}
+                          style={{ width: '75%', height: '75%', objectFit: 'contain' }}
+                          loading="lazy"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none'
+                            const sib = e.currentTarget.nextElementSibling as HTMLElement | null
+                            if (sib) sib.style.display = 'flex'
+                          }}
+                        />
+                      ) : null}
+                      <div style={{ fontSize: 32, display: imgSrc ? 'none' : 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%' }} aria-hidden="true">
+                        {getEmoji(item.nombre)}
+                      </div>
+                    </div>
+                    {/* Info area */}
+                    <div style={{ padding: '8px 10px 10px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div style={{ fontSize: 11.5, fontWeight: 500, color: 'var(--ink)', lineHeight: 1.35, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{displayName}</div>
+                      <div style={{ display: 'inline-flex', alignSelf: 'flex-start', alignItems: 'center', gap: 3, background: 'var(--accent-light, #f0f0f5)', borderRadius: 100, padding: '2px 8px' }}>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink)' }}>{item.cantidad}</span>
+                        <span style={{ fontSize: 10.5, fontWeight: 500, color: 'var(--ink-muted)' }}>{unitLabel}</span>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
             </div>
           )}
         </Modal>

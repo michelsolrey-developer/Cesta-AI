@@ -17,7 +17,7 @@ interface ChatEntry {
   tipo: 'user' | 'bot'
   html: string
   time: string
-  productGrid?: { items: ListaItem[]; listaNombre?: string }
+  productGrid?: { items: ListaItem[]; listaNombre?: string; autoAdded?: boolean }
 }
 
 interface ChatAreaProps {
@@ -92,13 +92,38 @@ export function ChatArea({ user, onListaUpdated, onListaNombreChanged }: ChatAre
         botEntry.productGrid = {
           items: data.productosABuscar,
           listaNombre: data.listaNombre,
+          autoAdded: !!data.autoAgregar,
         }
         if (data.listaId && data.listaNombre && onListaNombreChanged) {
           onListaNombreChanged(data.listaId, data.listaNombre)
         }
         setStatus(`Lista guardada · ${data.productosABuscar.length} productos`)
         onListaUpdated?.()
+
+        // Auto-add to cart when agent confirms intent (e.g. "añádelo al carrito")
+        if (data.autoAgregar) {
+          addItems(data.productosABuscar)
+          showToast(`✓ ${data.productosABuscar.length} productos añadidos al carrito`)
+        }
       } else if (data.accion === 'ninguna') {
+        // If autoAgregar=true with no new products, add the last shown product grid
+        if (data.autoAgregar) {
+          setMessages((prev) => {
+            const lastGrid = [...prev].reverse().find((e) => e.productGrid)
+            if (lastGrid?.productGrid) {
+              const { items } = lastGrid.productGrid
+              addItems(items)
+              showToast(`✓ ${items.length} productos añadidos al carrito`)
+              // Mark that grid as auto-added so button reflects state
+              return prev.map((e) =>
+                e.id === lastGrid.id
+                  ? { ...e, productGrid: { ...e.productGrid!, autoAdded: true } }
+                  : e
+              )
+            }
+            return prev
+          })
+        }
         setStatus('Listo')
       }
 
@@ -168,6 +193,7 @@ export function ChatArea({ user, onListaUpdated, onListaNombreChanged }: ChatAre
                   <ProductsPreview
                     items={entry.productGrid.items}
                     listaNombre={entry.productGrid.listaNombre}
+                    initialAdded={entry.productGrid.autoAdded}
                   />
                 )}
               </div>
