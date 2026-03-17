@@ -267,8 +267,8 @@ export function LoginPage() {
         )}
 
         <p className={styles.footerNote}>
-          Al continuar aceptas los <a href="#">términos de uso</a>
-          <br />y la <a href="#">política de privacidad</a> de Cesta AI.
+          Al continuar aceptas los <a href="/terms">términos de uso</a>
+          <br />y la <a href="/privacy">política de privacidad</a> de Cesta AI.
         </p>
       </div>
     </div>

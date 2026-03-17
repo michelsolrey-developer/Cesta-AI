@@ -49,8 +49,8 @@
 
 .input:focus {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.12);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px rgba(24,24,27,0.08);
 }
 
 .btnSave {

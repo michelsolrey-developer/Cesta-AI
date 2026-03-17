@@ -1,10 +1,11 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
+import { marked } from 'marked'
 import type { User } from '@supabase/supabase-js'
 import styles from './ChatArea.module.css'
 import { EmptyState } from './EmptyState'
 import { Message } from './Message'
 import { TypingIndicator } from './TypingIndicator'
-import { ProductGridView } from './ProductGrid'
+import { ProductsPreview } from './ProductsPreview'
 import { useCartStore } from '../../store/cartStore'
 import { useUiStore } from '../../store/uiStore'
 import { useApiToken } from '../../hooks/useApiToken'
@@ -78,7 +79,7 @@ export function ChatArea({ user, onListaUpdated, onListaNombreChanged }: ChatAre
       const data = await sendChat(token, msg, historialRef.current, cartItems)
       setTyping(false)
 
-      let htmlRespuesta = data.respuesta || ''
+      let htmlRespuesta = marked.parse(data.respuesta || '') as string
 
       const botEntry: ChatEntry = {
         id: `b-${Date.now()}`,
@@ -117,8 +118,8 @@ export function ChatArea({ user, onListaUpdated, onListaNombreChanged }: ChatAre
 
       historialRef.current = [
         ...historialRef.current,
-        { role: 'user', content: msg },
-        { role: 'assistant', content: data.respuesta || '' },
+        { role: 'user' as const, content: msg },
+        { role: 'assistant' as const, content: data.respuesta || '' },
       ].slice(-20)
     } catch (err) {
       setTyping(false)
@@ -156,7 +157,7 @@ export function ChatArea({ user, onListaUpdated, onListaNombreChanged }: ChatAre
         ) : (
           <>
             {messages.map((entry) => (
-              <div key={entry.id}>
+              <div key={entry.id} className={styles.messageGroup}>
                 <Message
                   tipo={entry.tipo}
                   html={entry.html}
@@ -164,7 +165,7 @@ export function ChatArea({ user, onListaUpdated, onListaNombreChanged }: ChatAre
                   userInitial={userInitial}
                 />
                 {entry.productGrid && (
-                  <ProductGridView
+                  <ProductsPreview
                     items={entry.productGrid.items}
                     listaNombre={entry.productGrid.listaNombre}
                   />
@@ -177,10 +178,14 @@ export function ChatArea({ user, onListaUpdated, onListaNombreChanged }: ChatAre
       </div>
 
       <div className={styles.inputArea}>
-        <div className={styles.inputWrap}>
-          <label htmlFor="inputField" className="sr-only">
-            Mensaje al agente
-          </label>
+        <div className={styles.inputCard}>
+          <div className={styles.inputHints} role="group" aria-label="Sugerencias rápidas">
+            <button className={styles.hint} onClick={() => enviarPedido('leche entera, pan y huevos')}>🥛 Básicos</button>
+            <button className={styles.hint} onClick={() => enviarPedido('frutas y verduras de temporada')}>🥦 Frutas</button>
+            <button className={styles.hint} onClick={() => enviarPedido('productos de limpieza para el hogar')}>🧹 Limpieza</button>
+            <button className={styles.hint} onClick={() => enviarPedido('ingredientes para hacer pizza casera')}>🍕 Pizza</button>
+          </div>
+          <label htmlFor="inputField" className="sr-only">Mensaje al agente</label>
           <textarea
             ref={textareaRef}
             className={styles.inputField}
@@ -201,23 +206,20 @@ export function ChatArea({ user, onListaUpdated, onListaNombreChanged }: ChatAre
               }
             }}
           />
-          <button
-            className={styles.btnSend}
-            id="btnSend"
-            onClick={() => enviarPedido()}
-            aria-label="Enviar mensaje"
-            disabled={sending}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M2 12L22 2L12 22L10 14L2 12Z" />
-            </svg>
-          </button>
-        </div>
-        <div className={styles.inputHints} role="group" aria-label="Sugerencias rápidas">
-          <button className={styles.hint} onClick={() => enviarPedido('leche entera, pan y huevos')}>🥛 Básicos</button>
-          <button className={styles.hint} onClick={() => enviarPedido('frutas y verduras de temporada')}>🥦 Frutas y verduras</button>
-          <button className={styles.hint} onClick={() => enviarPedido('productos de limpieza para el hogar')}>🧹 Limpieza</button>
-          <button className={styles.hint} onClick={() => enviarPedido('ingredientes para hacer pizza casera')}>🍕 Pizza casera</button>
+          <div className={styles.inputFooter}>
+            <div className={styles.inputFooterLeft} />
+            <button
+              className={styles.btnSend}
+              id="btnSend"
+              onClick={() => enviarPedido()}
+              aria-label="Enviar mensaje"
+              disabled={sending}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12h14M12 5l7 7-7 7" />
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
     </>

@@ -1,24 +1,25 @@
 .msg {
   display: flex;
   gap: 12px;
-  animation: msgIn 0.3s ease;
+  animation: msgIn 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes msgIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
 .msg.user {
   flex-direction: row-reverse;
   align-self: flex-end;
-  max-width: 72%;
+  max-width: 62%;
 }
 
 .msg.bot {
-  max-width: 86%;
+  max-width: 70%;
 }
 
+/* ── Avatars ──────────────────────────────────────────── */
 .avatar {
   width: 32px;
   height: 32px;
@@ -35,53 +36,91 @@
 .msg.user .avatar {
   background: var(--gradient);
   color: white;
-  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.3);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
 }
 
 .msg.bot .avatar {
-  background: radial-gradient(circle at 35% 35%, #C4B5FD, #7C3AED 55%, #4C1D95);
-  animation: orb-hue 6s linear infinite;
-  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.35);
+  background: var(--orb);
+  animation: orb-hue 8s linear infinite;
+  box-shadow: 0 2px 14px var(--orb-glow);
   font-size: 0;
 }
 
 @keyframes orb-hue {
-  0% { filter: hue-rotate(0deg) brightness(1); }
-  50% { filter: hue-rotate(20deg) brightness(1.05); }
-  100% { filter: hue-rotate(0deg) brightness(1); }
+  0%   { filter: hue-rotate(0deg)  brightness(1); }
+  50%  { filter: hue-rotate(25deg) brightness(1.06); }
+  100% { filter: hue-rotate(0deg)  brightness(1); }
 }
 
+/* ── Content wrapper ──────────────────────────────────── */
 .content {
   flex: 1;
   min-width: 0;
+  position: relative; /* for tail pseudo-element */
 }
 
+/* ── Bubbles ──────────────────────────────────────────── */
 .bubble {
-  padding: 12px 16px;
-  border-radius: 18px;
-  font-size: 14px;
-  line-height: 1.6;
+  padding: 13px 18px;
+  font-size: 14.5px;
+  line-height: 1.65;
 }
 
+/* Bot bubble — frosted white card */
 .msg.bot .bubble {
-  background: var(--white);
-  border-radius: 4px 18px 18px 18px;
-  box-shadow: var(--shadow-sm);
-  border: 1px solid rgba(229, 231, 235, 0.8);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-radius: 6px 22px 22px 22px;
+  box-shadow:
+    0 4px 24px rgba(0, 0, 0, 0.07),
+    0 1px 4px rgba(0, 0, 0, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  color: var(--ink);
 }
 
+/* User bubble — dark frosted pill */
 .msg.user .bubble {
-  background: var(--gradient);
-  color: white;
-  border-radius: 18px 4px 18px 18px;
-  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.3);
+  background: rgba(24, 24, 27, 0.86);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: rgba(255, 255, 255, 0.95);
+  border-radius: 22px 6px 22px 22px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.22);
 }
 
+/* Small tail dot below user bubble — like reference design */
+.msg.user .content::after {
+  content: '';
+  position: absolute;
+  bottom: -8px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(24, 24, 27, 0.4);
+}
+
+/* ── Markdown rendered content ────────────────────────── */
+.bubble p { margin: 0 0 10px; }
+.bubble p:last-child { margin-bottom: 0; }
+.bubble strong { font-weight: 600; }
+.bubble em { font-style: italic; }
+.bubble ol,
+.bubble ul { margin: 6px 0 10px 18px; padding: 0; }
+.bubble li { margin-bottom: 4px; }
+.bubble ol { list-style: decimal; }
+.bubble ul { list-style: disc; }
+
+/* ── Timestamp ────────────────────────────────────────── */
 .time {
   font-size: 11px;
   color: var(--ink-muted);
-  margin-top: 5px;
+  margin-top: 8px;
   padding: 0 4px;
+  opacity: 0.7;
 }
 
 .msg.user .time {

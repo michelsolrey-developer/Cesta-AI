@@ -28,7 +28,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 10px;
   margin-bottom: 14px;
 }
@@ -48,7 +48,7 @@
   cursor: pointer;
   transition: opacity 0.2s, transform 0.2s;
   margin-top: 4px;
-  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.3);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
   touch-action: manipulation;
 }
 

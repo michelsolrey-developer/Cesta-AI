@@ -9,6 +9,7 @@ interface CartStore {
   addItems(items: ListaItem[]): void
   removeItem(id: string): void
   updateQuantity(id: string, delta: number): void
+  setQuantity(id: string, value: number): void
   toggleSelection(id: string, checked: boolean): void
   toggleAll(selected: boolean): void
   clearCart(): void
@@ -43,6 +44,14 @@ export const useCartStore = create<CartStore>((set) => ({
     set((state) => ({
       cartItems: state.cartItems.map((i) =>
         i.id === id ? { ...i, cantidad: Math.max(1, (Number(i.cantidad) || 1) + delta) } : i
+      ),
+    }))
+  },
+
+  setQuantity(id, value) {
+    set((state) => ({
+      cartItems: state.cartItems.map((i) =>
+        i.id === id ? { ...i, cantidad: Math.max(1, value) } : i
       ),
     }))
   },

@@ -32,6 +32,7 @@ export const users = pgTable('users', {
   codigo_postal: text('codigo_postal'),                 // Para saber qué tiendas hay cerca
   supermercado_pref: text('supermercado_pref'),         // Supermercado favorito
   credencialesEnc: text('credenciales_enc'),            // Credenciales del super cifradas
+  alergias: jsonb('alergias').default([]),              // Alergias y preferencias dietéticas
   createdAt: timestamp('created_at').defaultNow(),
 })
 

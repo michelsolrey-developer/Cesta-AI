@@ -84,7 +84,26 @@ function CheckoutStepView({
     )
   }
   if (step === 'confirmado') {
-    return <CheckoutConfirmado orderId={checkoutData.checkoutId} />
+    const addr = checkoutData.direcciones?.find((d) => d.id === checkoutData.selectedAddressId)
+    const addressStr = addr ? `${addr.street}, ${addr.city}` : undefined
+
+    const slotObj = checkoutData.slots?.find((s) => s.id === checkoutData.selectedSlotId)
+    const slotStr = slotObj
+      ? `${slotObj.date} · ${slotObj.timeFrom}–${slotObj.timeTo}`
+      : checkoutData.selectedSlotDate ?? undefined
+
+    const card = checkoutData.tarjetas?.find((t) => t.id === checkoutData.selectedTarjetaId)
+    const paymentStr = card ? `${card.brand} **** ${card.last4}` : undefined
+
+    return (
+      <CheckoutConfirmado
+        orderId={checkoutData.checkoutId}
+        address={addressStr}
+        slot={slotStr}
+        total={checkoutData.totalPagado}
+        paymentMethod={paymentStr}
+      />
+    )
   }
   return null
 }
@@ -141,7 +160,7 @@ export function CartModal() {
       patchCheckoutData({ slots: data.slots })
       setCheckoutStep('slot')
     } catch (err) {
-      showToast(`Error: ${err instanceof Error ? err.message : 'Error'}`)
+      showToast(err instanceof Error ? err.message : 'Error al elegir dirección', 'error')
     }
     setStepLoading(false)
   }
@@ -155,7 +174,7 @@ export function CartModal() {
       patchCheckoutData({ tarjetas: data.tarjetas })
       setCheckoutStep('pago')
     } catch (err) {
-      showToast(`Error: ${err instanceof Error ? err.message : 'Error'}`)
+      showToast(err instanceof Error ? err.message : 'Error al elegir horario', 'error')
     }
     setStepLoading(false)
   }
@@ -164,7 +183,7 @@ export function CartModal() {
     <ModalOverlay open={cartOpen} onClickOutside={closeCart}>
       <div className={styles.modal}>
         <div className={styles.header}>
-          <div className={styles.title}>🧺 Mi carrito</div>
+          <div className={styles.title}><span aria-hidden="true">🧺</span> Mi carrito</div>
           <button className={styles.closeBtn} aria-label="Cerrar carrito" onClick={closeCart}>✕</button>
         </div>
 

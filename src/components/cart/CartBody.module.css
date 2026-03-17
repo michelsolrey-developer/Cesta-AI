@@ -1,28 +1,28 @@
 .empty {
   text-align: center;
-  padding: 40px 24px;
+  padding: 40px 20px;
   color: var(--ink-muted);
   font-size: 14px;
 }
 
 .emptyIcon {
-  font-size: 40px;
+  font-size: 38px;
   margin-bottom: 12px;
 }
 
 .bodyPad {
-  padding: 16px 24px 0;
+  padding: 14px 20px 0;
 }
 
 .topBar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .count {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 1px;
@@ -31,19 +31,20 @@
 
 .bulkBtn {
   font-size: 11px;
-  padding: 4px 10px;
+  padding: 3px 10px;
   border-radius: 100px;
-  border: 1px solid var(--border);
-  background: var(--white);
+  border: 1px solid rgba(124, 58, 237, 0.2);
+  background: rgba(124, 58, 237, 0.04);
   color: var(--ink-soft);
   cursor: pointer;
   font-family: 'Plus Jakarta Sans', sans-serif;
-  transition: border-color 0.15s, color 0.15s;
+  transition: border-color 0.15s, color 0.15s, background-color 0.15s;
   touch-action: manipulation;
 }
 
 .bulkBtn:hover {
   border-color: var(--accent);
+  background: rgba(124, 58, 237, 0.08);
   color: var(--accent);
 }
 

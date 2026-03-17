@@ -25,18 +25,11 @@ export function ListaItem({ lista, isActive, isSelected, modoSeleccion, onClick 
     .join(' ')
 
   return (
-    <div
+    <button
       className={classNames}
       data-id={lista.id}
-      tabIndex={0}
-      role="button"
       onClick={onClick}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault()
-          onClick()
-        }
-      }}
+      type="button"
     >
       <div className={styles.chk} aria-hidden="true">
         ✓
@@ -53,6 +46,6 @@ export function ListaItem({ lista, isActive, isSelected, modoSeleccion, onClick 
           {items.length}
         </div>
       )}
-    </div>
+    </button>
   )
 }

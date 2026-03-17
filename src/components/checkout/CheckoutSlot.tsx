@@ -52,6 +52,7 @@ export function CheckoutSlot({ slots, onContinue, onBack, loading }: CheckoutSlo
                     data-slot={s.id}
                     data-date={s.date}
                     className={`${styles.slotChip}${selectedSlotId === s.id ? ' ' + styles.slotActive : ''}`}
+                    aria-pressed={selectedSlotId === s.id}
                     onClick={() => {
                       setSelectedSlotId(s.id)
                       setSelectedDate(s.date)

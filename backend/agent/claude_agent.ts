@@ -126,8 +126,13 @@ export interface RespuestaChat {
 export async function chatConAgente(
   mensaje: string,
   historial: Array<{ role: 'user' | 'assistant'; content: string }>,
-  carrito: ProductoInterpretado[]
+  carrito: ProductoInterpretado[],
+  alergias: string[] = []
 ): Promise<RespuestaChat> {
+
+  const alergiasTexto = alergias.length > 0
+    ? `\n\n## PERFIL DEL USUARIO\nEl usuario tiene las siguientes alergias/intolerancias y preferencias dietéticas configuradas en su perfil: ${alergias.join(', ')}. Tenlas SIEMPRE en cuenta al recomendar productos y advierte activamente si algún producto del carrito podría contenerlas.`
+    : `\n\n## PERFIL DEL USUARIO\nEl usuario ha confirmado en su perfil que NO tiene ninguna alergia ni intolerancia alimentaria. No preguntes sobre alergias.`
 
   const carritoTexto = carrito.length > 0
     ? carrito.map((p) =>
@@ -190,7 +195,7 @@ Eres Cesta, nutricionista experta y amiga del usuario. Tu especialidad es diseñ
 - Nunca diagnostiques. Si el usuario describe síntomas, recomiéndale un médico o dietista colegiado.
 - Para condiciones graves añade siempre en "respuesta": "Recuerda que esto no sustituye a la consulta con un profesional sanitario."
 - Si el tema es ajeno a nutrición o compra, pon en "respuesta": "Lo siento, solo puedo ayudarte con nutrición y tu compra en Mercadona."
-- No hables de medicamentos ni tratamientos médicos.`,
+- No hables de medicamentos ni tratamientos médicos.${alergiasTexto}`,
     messages: mensajes
   })
 

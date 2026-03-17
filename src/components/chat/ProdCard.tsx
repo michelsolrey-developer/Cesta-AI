@@ -33,77 +33,67 @@ export function ProdCard({ item, quantity, onQuantityChange }: ProdCardProps) {
   const precio = m?.precioStr || ''
   const href = m?.url || undefined
 
+  const imageContent = (
+    <>
+      {m?.imagen ? (
+        <img
+          className={styles.img}
+          src={m.imagen}
+          alt={nombre}
+          width={160}
+          height={160}
+          loading="lazy"
+          onError={(e) => {
+            e.currentTarget.style.display = 'none'
+            const sib = e.currentTarget.nextElementSibling as HTMLElement | null
+            if (sib) sib.style.display = 'flex'
+          }}
+        />
+      ) : null}
+      <div
+        className={styles.placeholder}
+        style={{ display: m?.imagen ? 'none' : 'flex' }}
+        aria-hidden="true"
+      >
+        {getEmoji(item.nombre)}
+      </div>
+    </>
+  )
+
   return (
     <div className={styles.card}>
       {href ? (
-        <a href={href} target="_blank" rel="noopener noreferrer" className={styles.imageLink} tabIndex={-1}>
-          {m?.imagen ? (
-            <img
-              className={styles.img}
-              src={m.imagen}
-              alt={nombre}
-              width={120}
-              height={120}
-              loading="lazy"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).style.display = 'none'
-                const next = e.currentTarget.nextElementSibling as HTMLElement | null
-                if (next) next.style.display = 'flex'
-              }}
-            />
-          ) : null}
-          <div
-            className={styles.placeholder}
-            style={{ display: m?.imagen ? 'none' : 'flex' }}
-            aria-hidden="true"
-          >
-            {getEmoji(item.nombre)}
-          </div>
+        <a href={href} target="_blank" rel="noopener noreferrer" className={styles.imageLink}>
+          {imageContent}
         </a>
       ) : (
-        <>
-          {m?.imagen ? (
-            <img
-              className={styles.img}
-              src={m.imagen}
-              alt={nombre}
-              width={120}
-              height={120}
-              loading="lazy"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).style.display = 'none'
-                const next = e.currentTarget.nextElementSibling as HTMLElement | null
-                if (next) next.style.display = 'flex'
-              }}
-            />
-          ) : null}
-          <div
-            className={styles.placeholder}
-            style={{ display: m?.imagen ? 'none' : 'flex' }}
-            aria-hidden="true"
-          >
-            {getEmoji(item.nombre)}
-          </div>
-        </>
+        imageContent
       )}
 
       <div className={styles.info}>
         <div className={styles.name} title={nombre}>{nombre}</div>
-        {precio && <div className={styles.price}>{precio}</div>}
+        <div className={styles.price}>{precio}</div>
+
         <div className={styles.stepper}>
           <button
             className={styles.stepBtn}
             onClick={() => onQuantityChange(-1)}
             aria-label="Reducir cantidad"
             disabled={quantity <= 1}
-          >−</button>
-          <span className={styles.stepCount}>{quantity}</span>
+          >
+            −
+          </button>
+          <div className={styles.stepCenter}>
+            <span className={styles.stepCount}>{quantity}</span>
+            <span className={styles.stepUnit}>{item.unidad || 'ud.'}</span>
+          </div>
           <button
             className={styles.stepBtn}
             onClick={() => onQuantityChange(1)}
             aria-label="Aumentar cantidad"
-          >+</button>
-          <span className={styles.stepUnit}>{item.unidad || 'ud.'}</span>
+          >
+            +
+          </button>
         </div>
       </div>
     </div>

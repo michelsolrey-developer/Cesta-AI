@@ -18,6 +18,12 @@
   color: var(--ink);
 }
 
+.btnBack:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 .stepTitle {
   font-size: 16px;
   font-weight: 700;
@@ -74,6 +80,11 @@
   border-color: #00a650;
 }
 
+.slotChip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .slotChip.slotActive {
   background: #00a650;
   border-color: #00a650;
@@ -102,6 +113,11 @@
 .btnContinue:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.btnContinue:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .confirmado {

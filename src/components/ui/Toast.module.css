@@ -1,23 +1,138 @@
 .toast {
   position: fixed;
-  bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%) translateY(10px);
-  background: var(--ink);
-  color: white;
-  padding: 10px 20px;
-  border-radius: 100px;
-  font-size: 13px;
-  font-weight: 500;
+  bottom: 28px;
+  right: 28px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: #FFFFFF;
+  border-radius: 14px;
+  padding: 14px 12px 14px 16px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-left: 3.5px solid transparent;
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.1),
+    0 2px 8px rgba(0, 0, 0, 0.07);
+  min-width: 260px;
+  max-width: 360px;
   opacity: 0;
-  transition: opacity 0.3s, transform 0.3s;
-  z-index: 999;
   pointer-events: none;
-  white-space: nowrap;
-  box-shadow: var(--shadow-md);
+  transform: translateY(18px) scale(0.96);
+  transition:
+    opacity 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 1000;
+  overflow: hidden;
+  will-change: transform, opacity;
 }
 
 .toast.show {
   opacity: 1;
-  transform: translateX(-50%) translateY(0);
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+}
+
+/* ── Type accent borders ───────────────────────────── */
+.toast.success { border-left-color: #059669; }
+.toast.error   { border-left-color: #DC2626; }
+.toast.info    { border-left-color: #3B82F6; }
+.toast.default { border-left-color: #18181B; }
+
+/* ── Icon ─────────────────────────────────────────── */
+.icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+}
+
+.icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.toast.success .icon { color: #059669; }
+.toast.error   .icon { color: #DC2626; }
+.toast.info    .icon { color: #3B82F6; }
+.toast.default .icon { color: #18181B; }
+
+/* ── Text ─────────────────────────────────────────── */
+.text {
+  flex: 1;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #18181B;
+  line-height: 1.5;
+  min-width: 0;
+  word-break: break-word;
+}
+
+/* ── Close button ─────────────────────────────────── */
+.closeBtn {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: #A1A1AA;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 6px;
+  transition: color 0.15s, background-color 0.15s;
+  margin-top: 0;
+}
+
+.closeBtn:hover {
+  color: #18181B;
+  background: #F4F4F5;
+}
+
+.closeBtn:focus-visible {
+  outline: 2px solid #18181B;
+  outline-offset: 2px;
+}
+
+.closeBtn svg {
+  width: 10px;
+  height: 10px;
+}
+
+/* ── Progress bar ─────────────────────────────────── */
+.progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  width: 100%;
+  border-radius: 0 0 14px 0;
+  animation: countdown 4s linear forwards;
+}
+
+.toast.success .progress { background: rgba(5, 150, 105, 0.35); }
+.toast.error   .progress { background: rgba(220, 38, 38, 0.35); }
+.toast.info    .progress { background: rgba(59, 130, 246, 0.35); }
+.toast.default .progress { background: rgba(24, 24, 27, 0.2); }
+
+@keyframes countdown {
+  from { width: 100%; }
+  to   { width: 0%; }
+}
+
+/* ── Mobile ───────────────────────────────────────── */
+@media (max-width: 640px) {
+  .toast {
+    left: 14px;
+    right: 14px;
+    bottom: 18px;
+    min-width: unset;
+    max-width: unset;
+    border-radius: 12px;
+  }
 }

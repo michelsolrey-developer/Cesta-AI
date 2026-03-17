@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import type { Lista } from '../types'
 
+export type ToastType = 'default' | 'success' | 'error' | 'info'
+
 interface UiStore {
   modoSeleccion: boolean
   seleccionIds: Set<string>
@@ -9,6 +11,7 @@ interface UiStore {
   statusMsg: string
   statusError: boolean
   toastMsg: string
+  toastType: ToastType
   toastVisible: boolean
   modalListaOpen: boolean
   modalListaData: Lista | null
@@ -18,10 +21,16 @@ interface UiStore {
   clearSelection(): void
   setListaActual(id: string | null, nombre?: string): void
   setStatus(msg: string, error?: boolean): void
-  showToast(msg: string): void
+  showToast(msg: string, type?: ToastType): void
   hideToast(): void
   openListaModal(lista: Lista): void
   closeListaModal(): void
+}
+
+function inferType(msg: string): ToastType {
+  if (msg.startsWith('✓') || msg.startsWith('✅')) return 'success'
+  if (/^(error|⚠️|fallo|no se pudo)/i.test(msg.trim())) return 'error'
+  return 'default'
 }
 
 export const useUiStore = create<UiStore>((set, get) => ({
@@ -32,6 +41,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   statusMsg: 'Conectando…',
   statusError: false,
   toastMsg: '',
+  toastType: 'default',
   toastVisible: false,
   modalListaOpen: false,
   modalListaData: null,
@@ -84,8 +94,8 @@ export const useUiStore = create<UiStore>((set, get) => ({
     set({ statusMsg: msg, statusError: error })
   },
 
-  showToast(msg) {
-    set({ toastMsg: msg, toastVisible: true })
+  showToast(msg, type) {
+    set({ toastMsg: msg, toastType: type ?? inferType(msg), toastVisible: true })
   },
 
   hideToast() {

@@ -45,7 +45,7 @@ export function CartFooter() {
         const msg = err instanceof Error ? err.message : ''
         if (msg === 'sin_sesion') {
           setLoadingText('Iniciando sesión… (15-20s)')
-          showToast('Autenticando con Mercadona, por favor espera…')
+          showToast('Autenticando con Mercadona, por favor espera…', 'info')
           const creds = await getCredenciales(token)
           await crearSesionMercadona(token, creds.email, creds.password)
           const iniData = await iniciarCheckout(token, productos)
@@ -58,12 +58,12 @@ export function CartFooter() {
         } else if (msg === 'sin_credenciales') {
           setShowCreds(true)
         } else {
-          showToast(`Error: ${msg}`)
+          showToast(msg || 'Error al iniciar el pedido', 'error')
         }
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error desconocido'
-      showToast(`Error: ${msg}`)
+      showToast(msg, 'error')
     }
 
     setLoading(false)

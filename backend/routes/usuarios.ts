@@ -18,6 +18,7 @@ export const usuariosRoutes: FastifyPluginAsync = async (app) => {
       email: user.email,
       codigo_postal: user.codigo_postal,
       supermercado_pref: user.supermercado_pref,
+      alergias: (user.alergias as string[]) || [],
       createdAt: user.createdAt,
       tieneCredenciales: !!user.credencialesEnc,
     }
@@ -26,11 +27,12 @@ export const usuariosRoutes: FastifyPluginAsync = async (app) => {
   // PATCH /api/usuarios/perfil — actualizar código postal y supermercado
   app.patch('/api/usuarios/perfil', async (req, reply) => {
     const user = await verificarUsuario(req)
-    const { codigo_postal, supermercado_pref } = req.body as any
+    const { codigo_postal, supermercado_pref, alergias } = req.body as any
 
-    const updates: Record<string, string> = {}
+    const updates: Record<string, unknown> = {}
     if (codigo_postal !== undefined) updates.codigo_postal = String(codigo_postal).trim()
     if (supermercado_pref !== undefined) updates.supermercado_pref = String(supermercado_pref).trim()
+    if (alergias !== undefined) updates.alergias = Array.isArray(alergias) ? alergias : []
 
     if (Object.keys(updates).length === 0)
       return reply.status(400).send({ error: 'Nada que actualizar' })

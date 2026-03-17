@@ -8,7 +8,7 @@ interface CartItemRowProps {
 }
 
 export function CartItemRow({ item }: CartItemRowProps) {
-  const { removeItem, updateQuantity, toggleSelection } = useCartStore()
+  const { removeItem, updateQuantity, setQuantity, toggleSelection } = useCartStore()
   const nombre = item.mercadona?.nombre || item.nombre
   const img = item.mercadona?.imagen
   const sinStock = !item.mercadona?.id
@@ -45,7 +45,18 @@ export function CartItemRow({ item }: CartItemRowProps) {
         >
           −
         </button>
-        <span className={styles.qtyVal} id={`qty-${item.id}`}>{item.cantidad}</span>
+        <input
+          className={styles.qtyVal}
+          id={`qty-${item.id}`}
+          type="number"
+          min={1}
+          value={item.cantidad}
+          aria-label={`Cantidad de ${nombre}`}
+          onChange={(e) => {
+            const v = parseInt(e.target.value, 10)
+            if (!isNaN(v)) setQuantity(item.id, v)
+          }}
+        />
         <button
           className={styles.qtyBtn}
           aria-label={`Aumentar cantidad de ${nombre}`}

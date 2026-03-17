@@ -10,6 +10,34 @@ import { Toast } from '../components/ui/Toast'
 import { useUiStore } from '../store/uiStore'
 import type { Compra } from '../types'
 
+const ALERGIAS_ITEMS = [
+  { id: 'gluten', label: 'Gluten' },
+  { id: 'lactosa', label: 'Lactosa' },
+  { id: 'huevos', label: 'Huevos' },
+  { id: 'frutos_secos', label: 'Frutos secos' },
+  { id: 'cacahuetes', label: 'Cacahuetes' },
+  { id: 'pescado', label: 'Pescado' },
+  { id: 'marisco', label: 'Marisco' },
+  { id: 'soja', label: 'Soja' },
+  { id: 'mostaza', label: 'Mostaza' },
+  { id: 'sesamo', label: 'Sésamo' },
+  { id: 'sulfitos', label: 'Sulfitos' },
+  { id: 'apio', label: 'Apio' },
+  { id: 'moluscos', label: 'Moluscos' },
+  { id: 'altramuces', label: 'Altramuces' },
+]
+
+const PREFERENCIAS_ITEMS = [
+  { id: 'vegetariano', label: 'Vegetariano' },
+  { id: 'vegano', label: 'Vegano' },
+  { id: 'sin_azucar', label: 'Sin azúcar / Diabético' },
+  { id: 'bajo_sodio', label: 'Bajo en sodio' },
+  { id: 'keto', label: 'Keto / Low carb' },
+  { id: 'sin_cerdo', label: 'Sin cerdo' },
+  { id: 'halal', label: 'Halal' },
+  { id: 'sin_fructosa', label: 'Intolerancia fructosa' },
+]
+
 type FeedbackState = { msg: string; ok: boolean; show: boolean }
 
 function useFeedback(): [FeedbackState, (msg: string, ok: boolean) => void] {
@@ -69,6 +97,10 @@ export function ProfilePage() {
   const [mercaConfigured, setMercaConfigured] = useState(false)
   const [fbMerca, showFbMerca] = useFeedback()
 
+  // Form state — alergias
+  const [alergias, setAlergias] = useState<string[]>([])
+  const [fbAlergias, showFbAlergias] = useFeedback()
+
   // Form state — password
   const [newPass, setNewPass] = useState('')
   const [confirmPass, setConfirmPass] = useState('')
@@ -91,8 +123,22 @@ export function ProfilePage() {
       setPostal(perfil.codigo_postal || '')
       if (perfil.supermercado_pref) setSuperPref(perfil.supermercado_pref)
       setMercaConfigured(!!perfil.tieneCredenciales)
+      setAlergias(perfil.alergias || [])
     }
   }, [perfil])
+
+  function toggleAlergia(id: string) {
+    setAlergias((prev) => prev.includes(id) ? prev.filter((a) => a !== id) : [...prev, id])
+  }
+
+  async function handleSaveAlergias() {
+    try {
+      await updatePerfilMutation.mutateAsync({ alergias })
+      showFbAlergias('Guardado', true)
+    } catch (err) {
+      showFbAlergias(err instanceof Error ? err.message : 'Error', false)
+    }
+  }
 
   if (loading || !session) return null
 
@@ -283,7 +329,62 @@ export function ProfilePage() {
           </div>
         </section>
 
-        {/* SECTION 2: Credenciales del supermercado */}
+        {/* SECTION 2: Alergias y preferencias */}
+        <section className={styles.section} aria-labelledby="title-alergias">
+          <div className={styles.sectionHeader}>
+            <div>
+              <h2 className={styles.sectionTitle} id="title-alergias">Alergias y preferencias</h2>
+              <p className={styles.sectionSubtitle}>El asistente las tendrá en cuenta en tus compras</p>
+            </div>
+          </div>
+          <div className={styles.chipGroup}>
+            <div className={styles.chipGroupLabel}>Alergias e intolerancias</div>
+            <div className={styles.chipList}>
+              {ALERGIAS_ITEMS.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  className={`${styles.chip}${alergias.includes(a.id) ? ' ' + styles.chipSelected : ''}`}
+                  onClick={() => toggleAlergia(a.id)}
+                >
+                  {a.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className={styles.chipGroup} style={{ marginTop: 16 }}>
+            <div className={styles.chipGroupLabel}>Preferencias dietéticas</div>
+            <div className={styles.chipList}>
+              {PREFERENCIAS_ITEMS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`${styles.chip}${alergias.includes(p.id) ? ' ' + styles.chipSelected : ''}`}
+                  onClick={() => toggleAlergia(p.id)}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className={styles.sectionSave}>
+            <button
+              className={styles.btnPrimary}
+              onClick={handleSaveAlergias}
+              disabled={updatePerfilMutation.isPending}
+            >
+              {updatePerfilMutation.isPending ? 'Guardando…' : 'Guardar preferencias'}
+            </button>
+            <span
+              className={`${styles.saveFeedback}${fbAlergias.show ? ' ' + styles.show : ''}${fbAlergias.ok ? ' ' + styles.ok : ' ' + styles.err}`}
+              aria-live="polite"
+            >
+              {fbAlergias.show ? (fbAlergias.ok ? '✓ ' : '✗ ') + fbAlergias.msg : ''}
+            </span>
+          </div>
+        </section>
+
+        {/* SECTION 3: Credenciales del supermercado */}
         <section className={styles.section} aria-labelledby="title-creds">
           <div className={styles.sectionHeader}>
             <div>
@@ -294,86 +395,97 @@ export function ProfilePage() {
           <div className={styles.superGrid}>
             {/* Mercadona */}
             <div className={`${styles.superCard} ${styles.active}`} id="superMercadona">
-              <div className={styles.superCardHeader}>
-                <div className={styles.superLogo} aria-hidden="true">🛒</div>
-                <div>
+              <div className={`${styles.superCardBg} ${styles.bgMercadona}`}>
+                <div className={styles.superCardTop}>
+                  <div className={styles.superLogoEmoji} aria-hidden="true">🛒</div>
+                  <span
+                    className={`${styles.superStatus} ${mercaConfigured ? styles.superStatusConfigured : styles.superStatusEmpty}`}
+                    id="mercaStatus"
+                  >
+                    {mercaConfigured ? '✓ Configurado' : 'Sin configurar'}
+                  </span>
+                </div>
+                <div className={styles.superCardInfo}>
                   <div className={styles.superName}>Mercadona</div>
                   <div className={styles.superDesc}>tienda.mercadona.es</div>
                 </div>
-                <span
-                  className={`${styles.superStatus} ${mercaConfigured ? styles.superStatusConfigured : styles.superStatusEmpty}`}
-                  id="mercaStatus"
-                >
-                  {mercaConfigured ? '✓ Configurado' : 'No configurado'}
-                </span>
               </div>
-              <div className={styles.fieldGroup}>
-                <div className={styles.field}>
-                  <label className={styles.fieldLabel} htmlFor="mercaEmail">Email de Mercadona</label>
-                  <input
-                    className={styles.fieldInput}
-                    id="mercaEmail"
-                    type="email"
-                    placeholder="tu@email.com"
-                    autoComplete="off"
-                    spellCheck={false}
-                    value={mercaEmail}
-                    onChange={(e) => setMercaEmail(e.target.value)}
-                  />
-                </div>
-                <div className={styles.field}>
-                  <label className={styles.fieldLabel} htmlFor="mercaPass">Contraseña de Mercadona</label>
-                  <input
-                    className={styles.fieldInput}
-                    id="mercaPass"
-                    type="password"
-                    placeholder="••••••••"
-                    autoComplete="new-password"
-                    value={mercaPass}
-                    onChange={(e) => setMercaPass(e.target.value)}
-                  />
-                </div>
-                <div className={styles.sectionSave}>
-                  <button
-                    className={styles.btnPrimary}
-                    id="btnSaveMerca"
-                    onClick={handleSaveMerca}
-                    disabled={saveCredencialesMutation.isPending}
-                  >
-                    {saveCredencialesMutation.isPending ? 'Guardando…' : 'Guardar credenciales'}
-                  </button>
-                  <span
-                    id="feedbackMerca"
-                    className={`${styles.saveFeedback}${fbMerca.show ? ' ' + styles.show : ''}${fbMerca.ok ? ' ' + styles.ok : ' ' + styles.err}`}
-                    aria-live="polite"
-                  >
-                    {fbMerca.show ? (fbMerca.ok ? '✓ ' : '✗ ') + fbMerca.msg : ''}
-                  </span>
+              <div className={styles.superCardBody}>
+                <div className={styles.fieldGroup}>
+                  <div className={styles.field}>
+                    <label className={styles.fieldLabel} htmlFor="mercaEmail">Email de Mercadona</label>
+                    <input
+                      className={styles.fieldInput}
+                      id="mercaEmail"
+                      type="email"
+                      placeholder="tu@email.com"
+                      autoComplete="off"
+                      spellCheck={false}
+                      value={mercaEmail}
+                      onChange={(e) => setMercaEmail(e.target.value)}
+                    />
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.fieldLabel} htmlFor="mercaPass">Contraseña de Mercadona</label>
+                    <input
+                      className={styles.fieldInput}
+                      id="mercaPass"
+                      type="password"
+                      placeholder="••••••••"
+                      autoComplete="new-password"
+                      value={mercaPass}
+                      onChange={(e) => setMercaPass(e.target.value)}
+                    />
+                  </div>
+                  <div className={styles.sectionSave}>
+                    <button
+                      className={styles.btnPrimary}
+                      id="btnSaveMerca"
+                      onClick={handleSaveMerca}
+                      disabled={saveCredencialesMutation.isPending}
+                    >
+                      {saveCredencialesMutation.isPending ? 'Guardando…' : 'Guardar credenciales'}
+                    </button>
+                    <span
+                      id="feedbackMerca"
+                      className={`${styles.saveFeedback}${fbMerca.show ? ' ' + styles.show : ''}${fbMerca.ok ? ' ' + styles.ok : ' ' + styles.err}`}
+                      aria-live="polite"
+                    >
+                      {fbMerca.show ? (fbMerca.ok ? '✓ ' : '✗ ') + fbMerca.msg : ''}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
 
-            {/* Carrefour — coming soon */}
-            <div className={`${styles.superCard} ${styles.comingSoon}`}>
-              <div className={styles.superCardHeader}>
-                <div className={styles.superLogo} aria-hidden="true">🏪</div>
-                <div>
-                  <div className={styles.superName}>Carrefour</div>
-                  <div className={styles.superDesc}>carrefour.es</div>
+            {/* Coming soon row */}
+            <div className={styles.superGridSoon}>
+              {/* Carrefour */}
+              <div className={`${styles.superCard} ${styles.comingSoon}`}>
+                <div className={`${styles.superCardBg} ${styles.bgCarrefour}`}>
+                  <div className={styles.superCardTop}>
+                    <div className={styles.superLogoEmoji} aria-hidden="true">🏪</div>
+                    <span className={`${styles.superStatus} ${styles.superStatusSoon}`}>Próximamente</span>
+                  </div>
+                  <div className={styles.superCardInfo}>
+                    <div className={styles.superName}>Carrefour</div>
+                    <div className={styles.superDesc}>carrefour.es</div>
+                  </div>
                 </div>
-                <span className={`${styles.superStatus} ${styles.superStatusSoon} super-status soon`}>Próximamente</span>
               </div>
-            </div>
 
-            {/* Lidl — coming soon */}
-            <div className={`${styles.superCard} ${styles.comingSoon}`}>
-              <div className={styles.superCardHeader}>
-                <div className={styles.superLogo} aria-hidden="true">🟡</div>
-                <div>
-                  <div className={styles.superName}>Lidl</div>
-                  <div className={styles.superDesc}>lidl.es</div>
+              {/* Lidl */}
+              <div className={`${styles.superCard} ${styles.comingSoon}`}>
+                <div className={`${styles.superCardBg} ${styles.bgLidl}`}>
+                  <div className={styles.superCardTop}>
+                    <div className={styles.superLogoEmoji} aria-hidden="true">🟡</div>
+                    <span className={`${styles.superStatus} ${styles.superStatusSoon}`}>Próximamente</span>
+                  </div>
+                  <div className={styles.superCardInfo}>
+                    <div className={styles.superName}>Lidl</div>
+                    <div className={styles.superDesc}>lidl.es</div>
+                  </div>
                 </div>
-                <span className={`${styles.superStatus} ${styles.superStatusSoon} super-status soon`}>Próximamente</span>
               </div>
             </div>
           </div>

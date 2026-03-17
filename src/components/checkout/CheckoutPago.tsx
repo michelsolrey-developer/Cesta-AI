@@ -25,7 +25,15 @@ export function CheckoutPago({ tarjetas, onBack }: CheckoutPagoProps) {
       const token = await getToken()
       const data = await confirmarPedido(token, selectedCardId || null)
       if (data.confirmed) {
-        useCartStore.getState().patchCheckoutData({ checkoutId: data.orderId })
+        const cartItems = useCartStore.getState().cartItems
+        const total = cartItems
+          .filter((i) => i.seleccionado && i.mercadona?.precio != null)
+          .reduce((sum, i) => sum + (i.mercadona!.precio! * (Number(i.cantidad) || 1)), 0)
+        useCartStore.getState().patchCheckoutData({
+          checkoutId: data.orderId,
+          selectedTarjetaId: selectedCardId || undefined,
+          totalPagado: total > 0 ? total : undefined,
+        })
         setCheckoutStep('confirmado')
       } else if (data.authRequired && data.authParams) {
         const params = data.authParams

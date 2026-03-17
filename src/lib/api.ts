@@ -12,6 +12,50 @@ import type {
   Compra,
 } from '../types'
 
+/**
+ * Extracts a human-readable error string from an API error body.
+ *
+ * Handles the Mercadona error shape:
+ *   { "errors": [{ "detail": "Recuerda que el importe mínimo…", "code": "…" }] }
+ * which may arrive top-level or embedded inside a string like:
+ *   "crearCheckout (400): {\"errors\":[{…}]}"
+ */
+function parseErrorMsg(d: Record<string, unknown>, fallback: string): string {
+  // 1. Top-level readable fields
+  if (typeof d.detail === 'string') return d.detail
+  if (Array.isArray(d.errors)) {
+    const first = d.errors[0] as Record<string, unknown> | undefined
+    const m = first?.detail ?? first?.message
+    if (typeof m === 'string') return m
+  }
+
+  // 2. The server wraps Mercadona JSON inside d.message / d.error as a string
+  const raw = (d.message ?? d.error) as string | undefined
+  if (!raw || typeof raw !== 'string') return fallback
+
+  // Find any JSON object or array embedded in the string (e.g. after "crearCheckout (400): ")
+  const match = raw.match(/(\{[\s\S]*\}|\[[\s\S]*\])/)
+  if (match) {
+    try {
+      const inner = JSON.parse(match[0]) as unknown
+      const obj = (Array.isArray(inner) ? inner[0] : inner) as Record<string, unknown> | undefined
+      if (obj && typeof obj === 'object') {
+        if (Array.isArray(obj.errors)) {
+          const first = obj.errors[0] as Record<string, unknown> | undefined
+          const m = first?.detail ?? first?.message
+          if (typeof m === 'string') return m
+        }
+        const m = obj.detail ?? obj.message ?? obj.error
+        if (typeof m === 'string') return m
+      }
+    } catch {
+      // not valid JSON — fall through
+    }
+  }
+
+  return raw
+}
+
 async function request<T>(
   url: string,
   token: string,
@@ -28,8 +72,8 @@ async function request<T>(
   if (!res.ok) {
     let msg = `Error ${res.status}`
     try {
-      const d = await res.json()
-      msg = d.message || d.error || msg
+      const d = await res.json() as Record<string, unknown>
+      msg = parseErrorMsg(d, msg)
     } catch {
       // ignore parse error
     }
@@ -119,7 +163,7 @@ export async function iniciarCheckout(
     throw new Error('sin_credenciales')
   }
   if (!cartRes.ok) {
-    throw new Error(cartData.message || `Error ${cartRes.status}`)
+    throw new Error(parseErrorMsg(cartData as Record<string, unknown>, `Error ${cartRes.status}`))
   }
 
   // Then initiate checkout flow
@@ -134,7 +178,7 @@ export async function iniciarCheckout(
     throw new Error('sin_sesion')
   }
   if (!iniRes.ok) {
-    throw new Error(iniData.error || `Error ${iniRes.status}`)
+    throw new Error(parseErrorMsg(iniData as Record<string, unknown>, `Error ${iniRes.status}`))
   }
 
   return iniData

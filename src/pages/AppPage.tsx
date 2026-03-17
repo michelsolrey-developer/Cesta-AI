@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback } from 'react'
+import { useEffect, useRef, useCallback, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import styles from './AppPage.module.css'
 import { useAuth } from '../hooks/useAuth'
@@ -19,6 +19,7 @@ export function AppPage() {
   const [searchParams] = useSearchParams()
   const { session, loading } = useAuth()
   const { listas, refetch: refetchListas } = useListas()
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; nombre: string } | null>(null)
 
   const {
     statusMsg,
@@ -150,6 +151,43 @@ export function AppPage() {
       <CartModal />
       <Toast />
 
+      {/* Delete confirmation modal */}
+      {pendingDelete && (
+        <Modal
+          open={!!pendingDelete}
+          onClose={() => setPendingDelete(null)}
+          title="Eliminar lista"
+          footer={
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                style={{ background: 'none', border: '1px solid var(--border)', borderRadius: 10, padding: '8px 16px', fontSize: 13, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit', color: 'var(--ink-soft)' }}
+                onClick={() => setPendingDelete(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                style={{ background: 'var(--error)', border: 'none', borderRadius: 10, padding: '8px 16px', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', color: '#fff' }}
+                onClick={async () => {
+                  const { data } = await supabase.auth.getSession()
+                  const token = data.session?.access_token ?? ''
+                  await deleteLista(token, pendingDelete.id)
+                  setPendingDelete(null)
+                  closeListaModal()
+                  setListaActual(null)
+                  refetchListas()
+                }}
+              >
+                Eliminar
+              </button>
+            </div>
+          }
+        >
+          <p style={{ fontSize: 14, color: 'var(--ink-soft)', lineHeight: 1.6 }}>
+            ¿Eliminar <strong>"{pendingDelete.nombre}"</strong>? Esta acción no se puede deshacer.
+          </p>
+        </Modal>
+      )}
+
       {/* Lista detail modal */}
       {modalListaOpen && modalListaData && (
         <Modal
@@ -169,15 +207,7 @@ export function AppPage() {
                 cursor: 'pointer',
                 fontFamily: 'inherit',
               }}
-              onClick={async () => {
-                if (!confirm('¿Eliminar esta lista? Esta acción no se puede deshacer.')) return
-                const { data } = await supabase.auth.getSession()
-                const token = data.session?.access_token ?? ''
-                await deleteLista(token, modalListaData.id)
-                closeListaModal()
-                setListaActual(null)
-                refetchListas()
-              }}
+              onClick={() => setPendingDelete({ id: modalListaData.id, nombre: modalListaData.nombre })}
             >
               Eliminar lista
             </button>

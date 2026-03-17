@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useUiStore } from '../../store/uiStore'
@@ -15,6 +16,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ user, onListaClick, onNuevaLista }: SidebarProps) {
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
   const {
     modoSeleccion,
     seleccionIds,
@@ -52,6 +54,12 @@ export function Sidebar({ user, onListaClick, onNuevaLista }: SidebarProps) {
   async function handleDeleteSelected() {
     const ids = Array.from(seleccionIds)
     if (ids.length === 0) return
+    setConfirmBulkDelete(true)
+  }
+
+  async function confirmAndDelete() {
+    const ids = Array.from(seleccionIds)
+    setConfirmBulkDelete(false)
     await deleteListasMutation.mutateAsync(ids)
     clearSelection()
     toggleSeleccionMode()
@@ -124,6 +132,31 @@ export function Sidebar({ user, onListaClick, onNuevaLista }: SidebarProps) {
           onLogout={handleLogout}
         />
       </div>
+
+      {confirmBulkDelete && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirmar eliminación"
+          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
+          onClick={(e) => { if (e.target === e.currentTarget) setConfirmBulkDelete(false) }}
+        >
+          <div style={{ background: 'var(--white)', borderRadius: 16, padding: 24, maxWidth: 340, width: '100%', boxShadow: 'var(--shadow-lg)' }}>
+            <p style={{ fontSize: 15, fontWeight: 600, color: 'var(--ink)', marginBottom: 8 }}>¿Eliminar {seleccionIds.size} lista{seleccionIds.size !== 1 ? 's' : ''}?</p>
+            <p style={{ fontSize: 13, color: 'var(--ink-soft)', marginBottom: 20, lineHeight: 1.5 }}>Esta acción no se puede deshacer.</p>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button
+                style={{ background: 'none', border: '1px solid var(--border)', borderRadius: 10, padding: '8px 16px', fontSize: 13, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit', color: 'var(--ink-soft)' }}
+                onClick={() => setConfirmBulkDelete(false)}
+              >Cancelar</button>
+              <button
+                style={{ background: 'var(--error)', border: 'none', borderRadius: 10, padding: '8px 16px', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', color: '#fff' }}
+                onClick={confirmAndDelete}
+              >Eliminar</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -36,7 +36,7 @@
   justify-content: center;
   font-size: 14px;
   flex-shrink: 0;
-  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.35);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.22);
 }
 
 .section {

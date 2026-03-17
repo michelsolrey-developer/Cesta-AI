@@ -26,7 +26,8 @@ export const agenteRoutes: FastifyPluginAsync = async (app) => {
     if (!mensaje?.trim()) return reply.status(400).send({ error: 'mensaje requerido' })
 
     const { chatConAgente } = await import('../agent/claude_agent.js')
-    const resultado = await chatConAgente(mensaje, historial || [], carrito || [])
+    const alergias = Array.isArray((user as any).alergias) ? ((user as any).alergias as string[]) : []
+    const resultado = await chatConAgente(mensaje, historial || [], carrito || [], alergias)
 
     if (resultado.accion === 'nuevo_pedido' && resultado.productosABuscar?.length) {
       const { buscarProductoMercadona } = await import('../mercadona/search.js')

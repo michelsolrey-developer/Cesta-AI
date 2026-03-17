@@ -50,6 +50,7 @@ export interface Perfil {
   email: string
   codigo_postal?: string
   supermercado_pref?: string
+  alergias?: string[]
   tieneCredenciales?: boolean
 }
 
@@ -112,4 +113,6 @@ export interface CheckoutData {
   selectedAddressId?: string
   selectedSlotId?: string
   selectedSlotDate?: string
+  selectedTarjetaId?: string
+  totalPagado?: number
 }
