@@ -12,7 +12,7 @@
 // ─────────────────────────────────────────────
 
 import Anthropic from '@anthropic-ai/sdk'
-import { buscarProductoMercadona, type MercadonaProducto } from '../mercadona.js'
+import { buscarProductoMercadona, type MercadonaProducto } from '../mercadona/search.js'
 
 // Inicializar el cliente de Anthropic
 // La API key se carga desde .credentials

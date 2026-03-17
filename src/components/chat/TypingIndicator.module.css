@@ -1,0 +1,61 @@
+.msg {
+  display: flex;
+  gap: 12px;
+}
+
+.bot {
+  max-width: 86%;
+}
+
+.avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #C4B5FD, #7C3AED 55%, #4C1D95);
+  flex-shrink: 0;
+  margin-top: 2px;
+  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.35);
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+}
+
+.bubble {
+  background: var(--white);
+  border-radius: 4px 18px 18px 18px;
+  box-shadow: var(--shadow-sm);
+  border: 1px solid rgba(229, 231, 235, 0.8);
+  padding: 8px 16px;
+}
+
+.typing {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 4px 0;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  background: var(--accent-2);
+  border-radius: 50%;
+  animation: bounce 1.2s ease infinite;
+}
+
+.dot:nth-child(2) { animation-delay: 0.2s; }
+.dot:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes bounce {
+  0%, 60%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-6px); }
+}
+
+.status {
+  font-size: 13px;
+  color: var(--ink-muted);
+  margin-left: 6px;
+  font-style: italic;
+}

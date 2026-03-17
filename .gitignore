@@ -22,3 +22,4 @@ logs/
 
 # IDE
 .vscode/settings.json
+VITE_SUPABASE_URL

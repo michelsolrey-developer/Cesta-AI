@@ -1,0 +1,142 @@
+.stepWrap {
+  padding-top: 8px;
+}
+
+.btnBack {
+  background: none;
+  border: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+  font-size: 13px;
+  padding: 0;
+  margin-bottom: 16px;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  display: block;
+}
+
+.btnBack:hover {
+  color: var(--ink);
+}
+
+.stepTitle {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 16px;
+}
+
+.radioCard {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+  margin-bottom: 8px;
+  background: var(--white);
+  transition: border-color 0.15s;
+}
+
+.radioCard:hover {
+  border-color: var(--accent);
+}
+
+.dateHeader {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--ink-muted);
+  margin-bottom: 8px;
+}
+
+.slotGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.slotChip {
+  padding: 8px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  background: var(--white);
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--ink);
+  font-weight: 500;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.slotChip:hover {
+  border-color: #00a650;
+}
+
+.slotChip.slotActive {
+  background: #00a650;
+  border-color: #00a650;
+  color: #fff;
+}
+
+.btnContinue {
+  width: 100%;
+  padding: 14px;
+  background: #00a650;
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+  margin-top: 8px;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  transition: opacity 0.2s;
+}
+
+.btnContinue:hover {
+  opacity: 0.9;
+}
+
+.btnContinue:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.confirmado {
+  padding-top: 24px;
+  text-align: center;
+}
+
+.confirmTitle {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+
+.confirmSub {
+  font-size: 13px;
+  color: var(--ink-muted);
+  margin-bottom: 24px;
+}
+
+.confirmCard {
+  background: var(--white);
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  text-align: left;
+  margin-bottom: 24px;
+}
+
+.confirmRow {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.confirmRow:last-child {
+  margin-bottom: 0;
+}

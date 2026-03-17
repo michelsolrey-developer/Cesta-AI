@@ -8,7 +8,7 @@ import {
   _setSession,
   SESSION_TTL_MS,
   type MercadonaSession,
-} from '../backend/mercadona_session_store.js'
+} from '../backend/mercadona/session.js'
 
 // ─────────────────────────────────────────────
 // Helpers

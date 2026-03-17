@@ -1,0 +1,197 @@
+import type {
+  Lista,
+  Perfil,
+  ChatMessage,
+  CartItem,
+  ChatResponse,
+  Direccion,
+  Slot,
+  Tarjeta,
+  ConfirmarResult,
+  EstadoResult,
+  Compra,
+} from '../types'
+
+async function request<T>(
+  url: string,
+  token: string,
+  options: RequestInit = {}
+): Promise<T> {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+    ...(options.headers as Record<string, string> || {}),
+  }
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+  }
+  const res = await fetch(url, { ...options, headers })
+  if (!res.ok) {
+    let msg = `Error ${res.status}`
+    try {
+      const d = await res.json()
+      msg = d.message || d.error || msg
+    } catch {
+      // ignore parse error
+    }
+    throw new Error(msg)
+  }
+  if (res.status === 204) return undefined as unknown as T
+  return res.json() as Promise<T>
+}
+
+export async function getListas(token: string): Promise<Lista[]> {
+  return request<Lista[]>('/api/listas', token)
+}
+
+export async function deleteLista(token: string, id: string): Promise<void> {
+  return request<void>(`/api/listas/${id}`, token, { method: 'DELETE' })
+}
+
+export async function deleteListas(token: string, ids: string[]): Promise<void> {
+  await Promise.all(ids.map((id) => deleteLista(token, id)))
+}
+
+export async function getPerfil(token: string): Promise<Perfil> {
+  return request<Perfil>('/api/usuarios/perfil', token)
+}
+
+export async function updatePerfil(token: string, data: Partial<Perfil>): Promise<void> {
+  return request<void>('/api/usuarios/perfil', token, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  })
+}
+
+export async function saveCredenciales(
+  token: string,
+  email: string,
+  password: string
+): Promise<void> {
+  return request<void>('/api/usuarios/credenciales', token, {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  })
+}
+
+export async function getCredenciales(token: string): Promise<{ email: string; password: string }> {
+  return request<{ email: string; password: string }>('/api/usuarios/credenciales', token)
+}
+
+export async function sendChat(
+  token: string,
+  mensaje: string,
+  historial: ChatMessage[],
+  carrito: CartItem[]
+): Promise<ChatResponse> {
+  return request<ChatResponse>('/api/agente/chat', token, {
+    method: 'POST',
+    body: JSON.stringify({ mensaje, historial, carrito }),
+  })
+}
+
+export async function crearSesionMercadona(
+  token: string,
+  email: string,
+  password: string
+): Promise<void> {
+  return request<void>('/api/mercadona/sesion', token, {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  })
+}
+
+export async function iniciarCheckout(
+  token: string,
+  productos: Array<{ product_id: string; quantity: number }>
+): Promise<{ checkoutId: string; direcciones: Direccion[]; slots?: Slot[] }> {
+  // First sync cart to Mercadona
+  const cartRes = await fetch('/api/mercadona/checkout', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ productos }),
+  })
+  const cartData = await cartRes.json()
+
+  if (cartRes.status === 401 && cartData.error === 'sin_sesion') {
+    throw new Error('sin_sesion')
+  }
+  if (cartRes.status === 400 && cartData.error === 'sin_credenciales') {
+    throw new Error('sin_credenciales')
+  }
+  if (!cartRes.ok) {
+    throw new Error(cartData.message || `Error ${cartRes.status}`)
+  }
+
+  // Then initiate checkout flow
+  const iniRes = await fetch('/api/mercadona/checkout/iniciar', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: '{}',
+  })
+  const iniData = await iniRes.json()
+
+  if (iniRes.status === 401 && iniData.error === 'sin_sesion') {
+    throw new Error('sin_sesion')
+  }
+  if (!iniRes.ok) {
+    throw new Error(iniData.error || `Error ${iniRes.status}`)
+  }
+
+  return iniData
+}
+
+export async function elegirDireccion(
+  token: string,
+  addressId: string
+): Promise<{ slots: Slot[] }> {
+  return request<{ slots: Slot[] }>('/api/mercadona/checkout/direccion', token, {
+    method: 'POST',
+    body: JSON.stringify({ addressId }),
+  })
+}
+
+export async function elegirSlot(
+  token: string,
+  slotId: string,
+  date: string
+): Promise<{ tarjetas: Tarjeta[] }> {
+  return request<{ tarjetas: Tarjeta[] }>('/api/mercadona/checkout/slot', token, {
+    method: 'POST',
+    body: JSON.stringify({ slotId, date }),
+  })
+}
+
+export async function confirmarPedido(
+  token: string,
+  cardId: string | null
+): Promise<ConfirmarResult> {
+  const browser = {
+    screenHeight: window.screen.height,
+    screenWidth: window.screen.width,
+    colorDepth: window.screen.colorDepth,
+    tz: new Date().getTimezoneOffset(),
+    language: navigator.language,
+    javaEnabled: false,
+  }
+  return request<ConfirmarResult>('/api/mercadona/checkout/confirmar', token, {
+    method: 'POST',
+    body: JSON.stringify({ cardId, browser }),
+  })
+}
+
+export async function getCheckoutEstado(token: string): Promise<EstadoResult> {
+  return request<EstadoResult>('/api/mercadona/checkout/estado', token)
+}
+
+export async function getCompras(token: string): Promise<Compra[]> {
+  return request<Compra[]>('/api/compras', token)
+}
+
+export async function checkHealth(): Promise<boolean> {
+  try {
+    const res = await fetch('/health', { signal: AbortSignal.timeout(4000) })
+    return res.ok
+  } catch {
+    return false
+  }
+}

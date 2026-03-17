@@ -32,7 +32,12 @@ if ! redis-cli ping > /dev/null 2>&1; then
 fi
 echo -e "${GREEN}✓ Redis corriendo${NC}"
 
-# 3. Arrancar el servidor
+# 3. Build del frontend (React → dist/)
+echo -e "${GREEN}✓ Construyendo frontend...${NC}"
+npx vite build
+
+# 4. Arrancar el servidor
 echo -e "${GREEN}✓ Arrancando servidor en http://localhost:3000${NC}"
+echo -e "${GREEN}  Abre: http://localhost:3000/app${NC}"
 echo ""
 npx tsx watch backend/server.ts

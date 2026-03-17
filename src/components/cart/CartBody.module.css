@@ -1,0 +1,53 @@
+.empty {
+  text-align: center;
+  padding: 40px 24px;
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+
+.emptyIcon {
+  font-size: 40px;
+  margin-bottom: 12px;
+}
+
+.bodyPad {
+  padding: 16px 24px 0;
+}
+
+.topBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.count {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--ink-muted);
+}
+
+.bulkBtn {
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 100px;
+  border: 1px solid var(--border);
+  background: var(--white);
+  color: var(--ink-soft);
+  cursor: pointer;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  transition: border-color 0.15s, color 0.15s;
+  touch-action: manipulation;
+}
+
+.bulkBtn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.bulkBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

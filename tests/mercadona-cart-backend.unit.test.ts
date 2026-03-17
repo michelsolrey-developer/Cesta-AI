@@ -4,7 +4,7 @@ import {
   getCarritoMercadona,
   patchCarritoMercadona,
   MERCADONA_BASE,
-} from '../backend/mercadona_cart.js'
+} from '../backend/mercadona/cart.js'
 
 // ─────────────────────────────────────────────
 // autenticarMercadona
@@ -159,7 +159,7 @@ describe('patchCarritoMercadona', () => {
     { product_id: '202', quantity: 1 },
   ]
 
-  it('uses PATCH method (not PUT)', async () => {
+  it('uses PUT method', async () => {
     const mockFetch = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({ version: 6 }),
@@ -167,7 +167,7 @@ describe('patchCarritoMercadona', () => {
 
     await patchCarritoMercadona('cust_1', 'tok', 'mad1', lineas, 5, mockFetch as any)
 
-    expect((mockFetch.mock.calls[0][1] as any).method).toBe('PATCH')
+    expect((mockFetch.mock.calls[0][1] as any).method).toBe('PUT')
   })
 
   it('sends current version in the body', async () => {

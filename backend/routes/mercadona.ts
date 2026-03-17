@@ -1,0 +1,371 @@
+// ─────────────────────────────────────────────
+// backend/routes/mercadona.ts — Sesión, carrito y checkout de Mercadona
+//
+// /checkout/ok  /checkout/ko           Callbacks 3DS del banco
+// /api/mercadona/sesion                Crear / consultar / cerrar sesión
+// /api/mercadona/test-auth             Diagnóstico de auth directa
+// /api/mercadona/checkout              Sincronizar carrito
+// /api/mercadona/checkout/iniciar      Crear checkout + obtener direcciones
+// /api/mercadona/checkout/direccion    Elegir dirección + obtener slots
+// /api/mercadona/checkout/slot         Elegir slot + obtener tarjetas
+// /api/mercadona/checkout/confirmar    Confirmar pedido (con 3DS si aplica)
+// /api/mercadona/checkout/estado       Consultar estado tras 3DS
+// ─────────────────────────────────────────────
+
+import type { FastifyPluginAsync } from 'fastify'
+import { verificarUsuario } from '../auth.js'
+import { descifrarCredenciales } from '../crypto.js'
+import { setPendingAuth, consumePendingAuth } from '../pendingAuths.js'
+
+export const mercadonaRoutes: FastifyPluginAsync = async (app) => {
+
+  // ── 3DS callbacks (bank redirects here after SCA) ────────────────────────
+
+  app.post('/checkout/ok', async (req, reply) => {
+    const rawBody = req.body as string
+    console.log(`[3DS/ok] CECA callback body:`, rawBody)
+
+    const params = new URLSearchParams(rawBody)
+    const matchingData = params.get('Ds_Merchant_MatchingData') ?? ''
+    const userId = await consumePendingAuth(matchingData)
+
+    if (userId) {
+      try {
+        const { getValidSession } = await import('../mercadona/session.js')
+        const { MERCADONA_BASE } = await import('../mercadona/cart.js')
+        const session = await getValidSession(userId)
+
+        if (session.checkoutId) {
+          const confirmUrl = `${MERCADONA_BASE}/customers/${session.customerId}/checkouts/${session.checkoutId}/confirm/?wh=${session.wh}&lang=es`
+          const confirmRes = await fetch(confirmUrl, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${session.accessToken}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({}),
+          })
+          console.log(`[3DS/ok] second /confirm/ → HTTP ${confirmRes.status}`)
+
+          if (confirmRes.status === 201) {
+            const data = await confirmRes.json()
+            const orderId = String(data.order_id ?? data.id ?? '')
+            return reply.redirect(`/app?checkout_ok=1&orderId=${encodeURIComponent(orderId)}`)
+          }
+        }
+      } catch (err: any) {
+        console.error(`[3DS/ok] second confirm error:`, err.message)
+      }
+    }
+
+    return reply.redirect('/app?checkout_ok=1')
+  })
+
+  app.post('/checkout/ko', async (req, reply) => {
+    console.log(`[3DS/ko] CECA callback body:`, req.body)
+    return reply.redirect('/app?checkout_ko=1')
+  })
+
+  // ── Sesión ────────────────────────────────────────────────────────────────
+
+  app.post('/api/mercadona/sesion', async (req, reply) => {
+    const user = await verificarUsuario(req)
+    const { email, password } = req.body as { email: string; password: string }
+
+    if (!email || !password)
+      return reply.status(400).send({ error: 'email y password requeridos' })
+
+    const { createOrRefreshSession } = await import('../mercadona/session.js')
+    const { almacenDesdePostal } = await import('../mercadona/search.js')
+    const wh = almacenDesdePostal(user.codigo_postal || '28001')
+
+    console.log(`[Sesión] Lanzando browser para ${user.email} → wh=${wh}`)
+
+    try {
+      const session = await createOrRefreshSession(user.id, email, password, wh, undefined, user.codigo_postal || '28001')
+      console.log(`[Sesión] Creada para ${user.email} → wh=${wh}, cartVersion=${session.cartVersion}`)
+      return { ok: true, customerId: session.customerId, cartVersion: session.cartVersion }
+    } catch (err: any) {
+      console.error(`[Sesión] Error:`, err.message)
+      if (err.message === 'recaptcha_blocked')
+        return reply.status(503).send({ error: 'recaptcha_blocked', message: 'reCAPTCHA bloqueó el acceso. Contacta con soporte.' })
+      return reply.status(400).send({ error: 'credenciales_invalidas', message: err.message })
+    }
+  })
+
+  app.get('/api/mercadona/sesion', async (req) => {
+    const user = await verificarUsuario(req)
+    const { getSession, isSessionValid } = await import('../mercadona/session.js')
+    const session = getSession(user.id)
+
+    if (!session || !isSessionValid(session)) return { activa: false }
+    return { activa: true, customerId: session.customerId, expiresAt: session.expiresAt }
+  })
+
+  app.delete('/api/mercadona/sesion', async (req) => {
+    const user = await verificarUsuario(req)
+    const { clearSession } = await import('../mercadona/session.js')
+    clearSession(user.id)
+    return { ok: true }
+  })
+
+  // ── Diagnóstico ───────────────────────────────────────────────────────────
+
+  app.get('/api/mercadona/test-auth', async (req, reply) => {
+    const user = await verificarUsuario(req)
+    if (!user.credencialesEnc) return reply.status(400).send({ error: 'sin_credenciales' })
+
+    const { almacenDesdePostal } = await import('../mercadona/search.js')
+    const { MERCADONA_BASE } = await import('../mercadona/cart.js')
+
+    const creds = descifrarCredenciales(user.credencialesEnc, user.id)
+    const wh = almacenDesdePostal(user.codigo_postal || '28001')
+    const url = `${MERCADONA_BASE}/auth/tokens/?lang=es&wh=${wh}`
+
+    const t0 = Date.now()
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json, text/plain, */*',
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+        'Origin': 'https://tienda.mercadona.es',
+        'Referer': 'https://tienda.mercadona.es/',
+      },
+      body: JSON.stringify({ email: creds.email, password: creds.password, recaptcha_token: '' }),
+    })
+
+    const rawBody = await res.text()
+    let parsedBody: any
+    try { parsedBody = JSON.parse(rawBody) } catch { parsedBody = rawBody }
+
+    return { http_status: res.status, ok: res.ok, wh, latency_ms: Date.now() - t0, mercadona_response: parsedBody }
+  })
+
+  // ── Carrito ───────────────────────────────────────────────────────────────
+
+  app.post('/api/mercadona/checkout', async (req, reply) => {
+    const user = await verificarUsuario(req)
+    const { productos } = req.body as { productos: Array<{ product_id: string; quantity: number }> }
+
+    if (!productos || productos.length === 0)
+      return reply.status(400).send({ error: 'El carrito está vacío' })
+
+    const { patchCarritoMercadona } = await import('../mercadona/cart.js')
+    const { getValidSession, patchSession } = await import('../mercadona/session.js')
+
+    let session
+    try {
+      session = await getValidSession(user.id)
+    } catch {
+      return reply.status(401).send({ error: 'sin_sesion', message: 'Inicia sesión en Mercadona primero' })
+    }
+
+    console.log(`[Checkout] ${user.email} → wh=${session.wh}, ${productos.length} productos, v=${session.cartVersion}`)
+
+    try {
+      const result = await patchCarritoMercadona(
+        session.customerId, session.accessToken, session.wh,
+        productos, session.cartVersion, fetch, session.cartId,
+      )
+      patchSession(user.id, { cartVersion: result.newVersion })
+    } catch (err: any) {
+      console.error(`[Checkout] Error en carrito:`, err.message)
+      return reply.status(502).send({ error: 'error_carrito', message: err.message })
+    }
+
+    return { ok: true, checkoutUrl: `https://tienda.mercadona.es/checkout/` }
+  })
+
+  // ── Flujo de checkout ─────────────────────────────────────────────────────
+
+  app.post('/api/mercadona/checkout/iniciar', async (req, reply) => {
+    const user = await verificarUsuario(req)
+    const { getValidSession, patchSession } = await import('../mercadona/session.js')
+
+    let session
+    try { session = await getValidSession(user.id) }
+    catch { return reply.status(401).send({ error: 'sin_sesion' }) }
+
+    try {
+      const { getCarritoMercadona } = await import('../mercadona/cart.js')
+      const { crearCheckout, obtenerDirecciones } = await import('../mercadona/checkout.js')
+
+      console.log(`[Checkout/iniciar] customerId=${session.customerId} wh=${session.wh}`)
+      const cart = await getCarritoMercadona(session.customerId, session.accessToken, session.wh)
+      const { checkoutId } = await crearCheckout(session.customerId, session.accessToken, session.wh, { id: cart.id, lines: cart.lines })
+      const direcciones = await obtenerDirecciones(session.customerId, session.accessToken, session.wh)
+      console.log(`[Checkout/iniciar] checkoutId=${checkoutId} direcciones=${direcciones.length}`)
+      patchSession(user.id, { checkoutId })
+      return { checkoutId, direcciones }
+    } catch (err: any) {
+      console.error(`[Checkout/iniciar] ERROR:`, err.message)
+      return reply.status(502).send({ error: err.message })
+    }
+  })
+
+  app.post('/api/mercadona/checkout/direccion', async (req, reply) => {
+    const user = await verificarUsuario(req)
+    const { addressId } = req.body as { addressId: string }
+    if (!addressId) return reply.status(400).send({ error: 'addressId requerido' })
+
+    const { getValidSession, patchSession } = await import('../mercadona/session.js')
+    let session
+    try { session = await getValidSession(user.id) }
+    catch { return reply.status(401).send({ error: 'sin_sesion' }) }
+
+    if (!session.checkoutId) return reply.status(400).send({ error: 'checkout no iniciado' })
+
+    try {
+      const { obtenerSlots } = await import('../mercadona/checkout.js')
+      console.log(`[Checkout/direccion] addressId=${addressId}`)
+      const slots = await obtenerSlots(session.customerId, addressId, session.accessToken, session.wh)
+      console.log(`[Checkout/direccion] ${slots.length} slots devueltos`)
+      patchSession(user.id, { selectedAddressId: addressId })
+      return { slots }
+    } catch (err: any) {
+      console.error(`[Checkout/direccion] ERROR:`, err.message)
+      return reply.status(502).send({ error: err.message })
+    }
+  })
+
+  app.post('/api/mercadona/checkout/slot', async (req, reply) => {
+    const user = await verificarUsuario(req)
+    const { slotId, date } = req.body as { slotId: string; date: string }
+    if (!slotId) return reply.status(400).send({ error: 'slotId requerido' })
+
+    const { getValidSession, patchSession } = await import('../mercadona/session.js')
+    let session
+    try { session = await getValidSession(user.id) }
+    catch { return reply.status(401).send({ error: 'sin_sesion' }) }
+
+    if (!session.checkoutId) return reply.status(400).send({ error: 'checkout no iniciado' })
+    if (!session.selectedAddressId) return reply.status(400).send({ error: 'dirección no seleccionada' })
+
+    try {
+      const { actualizarEntrega, obtenerTarjetas } = await import('../mercadona/checkout.js')
+      console.log(`[Checkout/slot] slotId=${slotId} addressId=${session.selectedAddressId}`)
+      await actualizarEntrega(session.customerId, session.checkoutId, session.selectedAddressId, slotId, session.accessToken, session.wh)
+      const tarjetas = await obtenerTarjetas(session.customerId, session.accessToken, session.wh)
+      patchSession(user.id, { selectedSlotId: slotId, selectedDeliveryDate: date })
+      return { tarjetas }
+    } catch (err: any) {
+      console.error(`[Checkout/slot] ERROR:`, err.message)
+      return reply.status(502).send({ error: err.message })
+    }
+  })
+
+  app.post('/api/mercadona/checkout/confirmar', async (req, reply) => {
+    const user = await verificarUsuario(req)
+    const { cardId, browser } = (req.body as any) ?? {}
+
+    const { getValidSession, patchSession } = await import('../mercadona/session.js')
+    let session
+    try { session = await getValidSession(user.id) }
+    catch { return reply.status(401).send({ error: 'sin_sesion' }) }
+
+    if (!session.checkoutId) return reply.status(400).send({ error: 'checkout no iniciado' })
+
+    const { confirmarPedido, seleccionarTarjeta } = await import('../mercadona/checkout.js')
+
+    if (cardId) {
+      try {
+        await seleccionarTarjeta(session.customerId, session.checkoutId, cardId, session.accessToken, session.wh)
+        patchSession(user.id, { selectedCardId: cardId })
+      } catch (err: any) {
+        console.error(`[Checkout/confirmar] seleccionarTarjeta ERROR:`, err.message)
+        return reply.status(502).send({ error: err.message })
+      }
+    }
+
+    const host = req.headers.host || 'localhost:3000'
+    const protocol = host.startsWith('localhost') ? 'http' : 'https'
+    const base = `${protocol}://${host}`
+    const okUrl = `${base}/checkout/ok`
+    const koUrl = `${base}/checkout/ko`
+
+    try {
+      console.log(`[Checkout/confirmar] checkoutId=${session.checkoutId}`)
+      const result = await confirmarPedido(session.customerId, session.checkoutId, session.accessToken, session.wh, okUrl, koUrl, fetch, browser)
+
+      if (result.authRequired && result.authParams?.Ds_Merchant_MatchingData) {
+        await setPendingAuth(result.authParams.Ds_Merchant_MatchingData, user.id)
+        console.log(`[Checkout/confirmar] SCA pending, matchingData=${result.authParams.Ds_Merchant_MatchingData}`)
+      }
+
+      return result
+    } catch (err: any) {
+      console.error(`[Checkout/confirmar] ERROR:`, err.message)
+      return reply.status(502).send({ error: err.message })
+    }
+  })
+
+  app.get('/api/mercadona/checkout/estado', async (req, reply) => {
+    const user = await verificarUsuario(req)
+    const { getValidSession } = await import('../mercadona/session.js')
+
+    let session
+    try { session = await getValidSession(user.id) }
+    catch { return reply.status(401).send({ error: 'sin_sesion' }) }
+
+    if (!session.checkoutId) return reply.status(400).send({ error: 'checkout no iniciado' })
+
+    try {
+      const { obtenerEstadoCheckout } = await import('../mercadona/checkout.js')
+      const estado = await obtenerEstadoCheckout(session.customerId, session.checkoutId, session.accessToken, session.wh)
+      console.log(`[Checkout/estado] status=${estado.status} orderId=${estado.orderId}`)
+      return estado
+    } catch (err: any) {
+      console.error(`[Checkout/estado] ERROR:`, err.message)
+      return reply.status(502).send({ error: err.message })
+    }
+  })
+
+  // ── Utilidades ────────────────────────────────────────────────────────────
+
+  app.get('/test-mercadona', async (req) => {
+    const { buscarProductoMercadona } = await import('../mercadona/search.js')
+    const q = (req.query as any).q || 'leche'
+    return { query: q, result: await buscarProductoMercadona(q) }
+  })
+
+  app.get('/api/mercadona/checkout/debug', async (req, reply) => {
+    const user = await verificarUsuario(req)
+    const { getValidSession } = await import('../mercadona/session.js')
+    const session = await getValidSession(user.id)
+    if (!session.checkoutId) return reply.status(400).send({ error: 'checkout no iniciado' })
+
+    const { chromium } = await import('playwright')
+    const { existsSync } = await import('fs')
+    const { join } = await import('path')
+
+    const statePath = join(process.cwd(), '.mercadona-sessions', `${user.id}.json`)
+    if (!existsSync(statePath)) return reply.status(400).send({ error: 'sin_estado_browser' })
+
+    const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
+    const intercepted: string[] = []
+
+    try {
+      const context = await browser.newContext({ storageState: statePath, locale: 'es-ES', timezoneId: 'Europe/Madrid' })
+      const page = await context.newPage()
+
+      page.on('request', req => {
+        const url = req.url()
+        if (url.includes('tienda.mercadona.es/api') && !url.includes('analytics') && !url.includes('gtm')) {
+          intercepted.push(`${req.method()} ${url}`)
+        }
+      })
+
+      await page.goto(`https://tienda.mercadona.es/checkout/${session.checkoutId}`, {
+        waitUntil: 'networkidle', timeout: 30_000,
+      })
+
+      const dateChip = page.locator('[class*="date"], [class*="chip"], [class*="day"]').first()
+      if (await dateChip.count() > 0) {
+        await dateChip.click()
+        await page.waitForTimeout(3000)
+      }
+
+      return { checkoutId: session.checkoutId, apiCalls: intercepted }
+    } finally {
+      await browser.close()
+    }
+  })
+}

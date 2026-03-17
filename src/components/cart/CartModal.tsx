@@ -1,0 +1,192 @@
+/**
+ * CartModal
+ *
+ * Composition patterns applied:
+ *  - rule 3.1 (explicit variants): CheckoutStepView is a dedicated component
+ *    for each step — no switch/renderFn buried inside the modal
+ *  - rule 3.2 (children over render props): children compose the layout;
+ *    no renderCheckoutStep() internal function
+ *  - rule 2.1 (decouple state): CartModal owns all step-transition logic;
+ *    individual step components receive only what they need via props
+ */
+
+import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import styles from './CartModal.module.css'
+import { CartBody } from './CartBody'
+import { CartFooter } from './CartFooter'
+import { CheckoutDireccion } from '../checkout/CheckoutDireccion'
+import { CheckoutSlot } from '../checkout/CheckoutSlot'
+import { CheckoutPago } from '../checkout/CheckoutPago'
+import { CheckoutConfirmado } from '../checkout/CheckoutConfirmado'
+import { Spinner } from '../ui/Spinner'
+import { useCartStore } from '../../store/cartStore'
+import { useUiStore } from '../../store/uiStore'
+import { useApiToken } from '../../hooks/useApiToken'
+import { elegirDireccion, elegirSlot } from '../../lib/api'
+import type { CheckoutStep } from '../../types'
+
+// ── Explicit step variants (rule 3.1) ─────────────────────────────────────────
+
+interface StepViewProps {
+  step: CheckoutStep
+  stepLoading: boolean
+  checkoutData: ReturnType<typeof useCartStore.getState>['checkoutData']
+  onDireccionContinue: (addressId: string) => void
+  onSlotContinue: (slotId: string, date: string) => void
+  setCheckoutStep: (step: CheckoutStep) => void
+  resetCheckout: () => void
+}
+
+function CheckoutStepView({
+  step,
+  stepLoading,
+  checkoutData,
+  onDireccionContinue,
+  onSlotContinue,
+  setCheckoutStep,
+  resetCheckout,
+}: StepViewProps) {
+  if (step === 'polling') {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, padding: '48px 24px', color: 'var(--ink-muted)', fontSize: 14 }}>
+        <Spinner dark />
+        <span>Verificando confirmación del pedido…</span>
+      </div>
+    )
+  }
+  if (step === 'direccion') {
+    return (
+      <CheckoutDireccion
+        direcciones={checkoutData.direcciones ?? []}
+        onContinue={onDireccionContinue}
+        onBack={resetCheckout}
+        loading={stepLoading}
+      />
+    )
+  }
+  if (step === 'slot') {
+    return (
+      <CheckoutSlot
+        slots={checkoutData.slots ?? []}
+        onContinue={onSlotContinue}
+        onBack={() => setCheckoutStep('direccion')}
+        loading={stepLoading}
+      />
+    )
+  }
+  if (step === 'pago') {
+    return (
+      <CheckoutPago
+        tarjetas={checkoutData.tarjetas ?? []}
+        onBack={() => setCheckoutStep('slot')}
+      />
+    )
+  }
+  if (step === 'confirmado') {
+    return <CheckoutConfirmado orderId={checkoutData.checkoutId} />
+  }
+  return null
+}
+
+// ── Layout primitives (rule 3.2: children over render props) ─────────────────
+
+function ModalOverlay({ open, onClickOutside, children }: { open: boolean; onClickOutside: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  return (
+    <div
+      ref={ref}
+      className={`${styles.overlay}${open ? ' ' + styles.show : ''}`}
+      id="cartOverlay"
+      onClick={(e) => { if (e.target === ref.current) onClickOutside() }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Mi carrito"
+    >
+      {children}
+    </div>
+  )
+}
+
+// ── CartModal ─────────────────────────────────────────────────────────────────
+
+export function CartModal() {
+  const {
+    cartOpen,
+    closeCart,
+    checkoutStep,
+    checkoutData,
+    setCheckoutStep,
+    patchCheckoutData,
+    resetCheckout,
+  } = useCartStore()
+  const { showToast } = useUiStore()
+  const getToken = useApiToken()
+  const [stepLoading, setStepLoading] = useState(false)
+
+  useEffect(() => {
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === 'Escape' && cartOpen) closeCart()
+    }
+    document.addEventListener('keydown', handleKey)
+    return () => document.removeEventListener('keydown', handleKey)
+  }, [cartOpen, closeCart])
+
+  async function handleDireccionContinue(addressId: string) {
+    setStepLoading(true)
+    patchCheckoutData({ selectedAddressId: addressId })
+    try {
+      const token = await getToken()
+      const data = await elegirDireccion(token, addressId)
+      patchCheckoutData({ slots: data.slots })
+      setCheckoutStep('slot')
+    } catch (err) {
+      showToast(`Error: ${err instanceof Error ? err.message : 'Error'}`)
+    }
+    setStepLoading(false)
+  }
+
+  async function handleSlotContinue(slotId: string, date: string) {
+    setStepLoading(true)
+    patchCheckoutData({ selectedSlotId: slotId, selectedSlotDate: date })
+    try {
+      const token = await getToken()
+      const data = await elegirSlot(token, slotId, date)
+      patchCheckoutData({ tarjetas: data.tarjetas })
+      setCheckoutStep('pago')
+    } catch (err) {
+      showToast(`Error: ${err instanceof Error ? err.message : 'Error'}`)
+    }
+    setStepLoading(false)
+  }
+
+  return (
+    <ModalOverlay open={cartOpen} onClickOutside={closeCart}>
+      <div className={styles.modal}>
+        <div className={styles.header}>
+          <div className={styles.title}>🧺 Mi carrito</div>
+          <button className={styles.closeBtn} aria-label="Cerrar carrito" onClick={closeCart}>✕</button>
+        </div>
+
+        {checkoutStep ? (
+          <div className={styles.checkoutBody}>
+            <CheckoutStepView
+              step={checkoutStep}
+              stepLoading={stepLoading}
+              checkoutData={checkoutData}
+              onDireccionContinue={handleDireccionContinue}
+              onSlotContinue={handleSlotContinue}
+              setCheckoutStep={setCheckoutStep}
+              resetCheckout={resetCheckout}
+            />
+          </div>
+        ) : (
+          <>
+            <div className={styles.body}><CartBody /></div>
+            <CartFooter />
+          </>
+        )}
+      </div>
+    </ModalOverlay>
+  )
+}

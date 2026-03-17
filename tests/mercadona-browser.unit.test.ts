@@ -3,7 +3,7 @@ import {
   parseMOUser,
   buildAuthUrl,
   authenticateMercadonaBrowser,
-} from '../backend/mercadona_browser.js'
+} from '../backend/mercadona/browser.js'
 
 // ─────────────────────────────────────────────
 // parseMOUser — pure, no browser needed
@@ -91,13 +91,17 @@ function makeMockBrowser(moUserValue: string | null) {
     waitForTimeout: vi.fn().mockResolvedValue(undefined),
     keyboard: { press: vi.fn().mockResolvedValue(undefined) },
     locator: vi.fn().mockReturnValue({
+      ...mockLocatorItem,
       first: vi.fn().mockReturnValue(mockLocatorItem),
+      last: vi.fn().mockReturnValue(mockLocatorItem),
     }),
     waitForFunction: mockWaitForFunction,
+    addInitScript: vi.fn().mockResolvedValue(undefined),
   }
 
   const mockContext = {
     newPage: vi.fn().mockResolvedValue(mockPage),
+    storageState: vi.fn().mockResolvedValue(undefined),
   }
 
   const mockBrowser = {

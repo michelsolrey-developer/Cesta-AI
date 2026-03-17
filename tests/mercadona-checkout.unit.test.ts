@@ -8,7 +8,7 @@ import {
   obtenerTarjetas,
   seleccionarTarjeta,
   confirmarPedido,
-} from '../backend/mercadona_checkout.js'
+} from '../backend/mercadona/checkout.js'
 
 // ─────────────────────────────────────────────
 // Helpers
