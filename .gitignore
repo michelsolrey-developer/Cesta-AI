@@ -22,4 +22,8 @@ logs/
 
 # IDE
 .vscode/settings.json
+
+# Claude Code internals
+.claude/
+.claire/
 VITE_SUPABASE_URL
