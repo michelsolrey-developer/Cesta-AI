@@ -20,11 +20,23 @@
 import { Queue, Worker } from 'bullmq'
 
 // Configuración de Redis
-// Redis corre en tu Mac gracias a Homebrew
-const conexionRedis = {
-  host: process.env.REDIS_HOST || 'localhost',
-  port: Number(process.env.REDIS_PORT) || 6379,
+// Soporta Upstash (REDIS_URL=rediss://...) o Redis local
+function getRedisConnection() {
+  if (process.env.REDIS_URL) {
+    const url = new URL(process.env.REDIS_URL)
+    return {
+      host: url.hostname,
+      port: Number(url.port),
+      password: url.password || undefined,
+      tls: url.protocol === 'rediss:' ? {} : undefined,
+    }
+  }
+  return {
+    host: process.env.REDIS_HOST || 'localhost',
+    port: Number(process.env.REDIS_PORT) || 6379,
+  }
 }
+const conexionRedis = getRedisConnection()
 
 // ── La cola de compras ──
 // Aquí se añaden los jobs cuando un usuario pide ejecutar una compra
