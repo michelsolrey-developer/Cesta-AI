@@ -67,7 +67,9 @@ export const mercadonaRoutes: FastifyPluginAsync = async (app) => {
 
   app.post('/api/mercadona/sesion', async (req, reply) => {
     const user = await verificarUsuario(req)
-    const { email, password } = req.body as { email: string; password: string }
+    const { email, password, name, lastName } = req.body as {
+      email: string; password: string; name?: string; lastName?: string
+    }
 
     if (!email || !password)
       return reply.status(400).send({ error: 'email y password requeridos' })
@@ -79,7 +81,13 @@ export const mercadonaRoutes: FastifyPluginAsync = async (app) => {
     console.log(`[Sesión] Lanzando browser para ${user.email} → wh=${wh}`)
 
     try {
-      const session = await createOrRefreshSession(user.id, email, password, wh, undefined, user.codigo_postal || '28001')
+      const session = await createOrRefreshSession(
+        user.id, email, password, wh,
+        undefined,
+        user.codigo_postal || '28001',
+        name,
+        lastName,
+      )
       console.log(`[Sesión] Creada para ${user.email} → wh=${wh}, cartVersion=${session.cartVersion}`)
       return { ok: true, customerId: session.customerId, cartVersion: session.cartVersion }
     } catch (err: any) {

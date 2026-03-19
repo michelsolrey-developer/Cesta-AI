@@ -8,21 +8,31 @@
 //   Server-side REST calls with an empty token are rejected even with correct
 //   credentials. A real browser session passes reCAPTCHA naturally.
 //
-// Flow:
+// Flow (login — existing account):
 //   1. Launch Chromium (headless after first login, headed on first login)
 //   2. Load saved storage state (cookies) if available
 //   3. Navigate to tienda.mercadona.es
 //   4. Accept cookie consent if present
 //   5. Handle postal code modal if present
-//   6. Click "Identifícate" dropdown → green button → fill email → fill password → submit
-//   7. Wait for localStorage["MO-user"] = { uuid, token }
-//   8. Save storage state for next time (reCAPTCHA cookies persist)
-//   9. Return tokens
+//   6. Click "Identifícate" dropdown → green button → fill email → submit
+//   7. Fill password → submit
+//   8. Wait for localStorage["MO-user"] = { uuid, token }
+//   9. Save storage state for next time (reCAPTCHA cookies persist)
+//
+// Flow (registration — new account):
+//   Steps 1-6 identical.
+//   After email submit Mercadona shows a registration form instead of a
+//   password field (event: auth_create_account_view in Amplitude analytics).
+//   7. Fill name, last name, password → submit
+//   8. Wait for localStorage["MO-user"] = { uuid, token }
+//   9. Save storage state
 //
 // Notes on Mercadona's DOM:
 //   - Postal code: input[name="postalCode"], ym-hide-content class → force:true
 //   - Email: input[name="email"], ym-hide-content class → force:true
 //   - Password: input[type="password"] or input[name="password"] → force:true
+//   - Name (register): input[name="name"]
+//   - Last name (register): input[name="last_name"]
 //   - Login trigger: button.drop-down__trigger:has-text("dentif")
 //   - Cookie consent: button:has-text("Aceptar") → force:true
 // ─────────────────────────────────────────────
@@ -105,16 +115,20 @@ export const headedLauncher: BrowserLauncher = () =>
 // ─────────────────────────────────────────────
 
 /**
- * Logs into Mercadona using a real browser, returns tokens.
- * Persists browser storage state (cookies) between calls so reCAPTCHA
- * recognises the browser as trusted on subsequent runs.
+ * Logs into (or registers on) Mercadona using a real browser, returns tokens.
  *
- * @param email       Mercadona account email
- * @param password    Mercadona account password
- * @param wh          Warehouse code (e.g. 'bcn1', 'mad1')
- * @param launcher    Browser launcher — defaults to headless Chromium
+ * Detects automatically whether the account exists:
+ *   - existing account → fills password → submits
+ *   - new account      → fills name, last name, password → submits
+ *
+ * @param email        Mercadona account email
+ * @param password     Mercadona account password (or desired password for new accounts)
+ * @param wh           Warehouse code (e.g. 'bcn1', 'mad1')
+ * @param launcher     Browser launcher — defaults to headless Chromium
  * @param codigoPostal Postal code for the warehouse selector modal
- * @param userId      Used to scope the saved storage state file
+ * @param userId       Used to scope the saved storage state file
+ * @param name         First name — required only when creating a new account
+ * @param lastName     Last name  — required only when creating a new account
  */
 export async function authenticateMercadonaBrowser(
   email: string,
@@ -123,6 +137,8 @@ export async function authenticateMercadonaBrowser(
   launcher?: BrowserLauncher,
   codigoPostal = '28001',
   userId = 'default',
+  name?: string,
+  lastName?: string,
 ): Promise<MercadonaBrowserTokens> {
   let browser: Browser | null = null
 
@@ -199,13 +215,53 @@ export async function authenticateMercadonaBrowser(
     await emailInput.fill(email, { force: true })
     await page.locator('button[type="submit"]').first().click()
 
-    // ── Step 3: fill password ──
-    const passwordInput = page.locator('input[type="password"], input[name="password"]').first()
-    await passwordInput.waitFor({ state: 'visible', timeout: 15_000 })
-    await passwordInput.fill(password, { force: true })
-    const submitBtn = page.locator('button[type="submit"]').first()
-    await submitBtn.waitFor({ state: 'visible', timeout: 10_000 })
-    await submitBtn.click({ force: true })
+    // ── Step 3: detect login vs registration form ──
+    //
+    // After submitting the email Mercadona calls check-email internally.
+    //   • account exists  → password input appears        (login path)
+    //   • account new     → name + last_name inputs appear (registration path)
+    //
+    // We race both selectors with a 15s timeout and branch accordingly.
+    const PASSWORD_SEL  = 'input[type="password"], input[name="password"]'
+    const NAME_SEL      = 'input[name="name"]'
+
+    const nextStep = await Promise.race([
+      page.waitForSelector(PASSWORD_SEL, { timeout: 15_000 }).then(() => 'login'   as const),
+      page.waitForSelector(NAME_SEL,     { timeout: 15_000 }).then(() => 'register' as const),
+    ])
+
+    if (nextStep === 'register') {
+      // ── Registration path ──
+      if (!name || !lastName) {
+        throw new Error(
+          'La cuenta no existe en Mercadona. Proporciona "name" y "lastName" para crear una cuenta nueva.',
+        )
+      }
+
+      console.log(`[Browser] Cuenta nueva detectada para ${email} — completando registro`)
+
+      const nameInput     = page.locator('input[name="name"]').first()
+      const lastNameInput = page.locator('input[name="last_name"], input[name="lastName"], input[name="surname"]').first()
+      const passInput     = page.locator(PASSWORD_SEL).first()
+
+      await nameInput.waitFor({ state: 'visible', timeout: 10_000 })
+      await nameInput.fill(name, { force: true })
+
+      await lastNameInput.waitFor({ state: 'visible', timeout: 10_000 })
+      await lastNameInput.fill(lastName, { force: true })
+
+      await passInput.waitFor({ state: 'visible', timeout: 10_000 })
+      await passInput.fill(password, { force: true })
+
+      await page.locator('button[type="submit"]').first().click()
+
+    } else {
+      // ── Login path ──
+      const passwordInput = page.locator(PASSWORD_SEL).first()
+      await passwordInput.waitFor({ state: 'visible', timeout: 15_000 })
+      await passwordInput.fill(password, { force: true })
+      await page.locator('button[type="submit"]').first().click()
+    }
 
     // ── Step 4: wait for MO-user token in localStorage ──
     const tokens = await page.waitForFunction(
@@ -222,7 +278,7 @@ export async function authenticateMercadonaBrowser(
 
     const moUser = await tokens.jsonValue() as { token: string; uuid: string } | null
     if (!moUser?.token || !moUser?.uuid) {
-      throw new Error('Login completado pero MO-user no encontrado en localStorage')
+      throw new Error('Autenticación completada pero MO-user no encontrado en localStorage')
     }
 
     // Save storage state so reCAPTCHA cookies persist for next auth
@@ -234,9 +290,9 @@ export async function authenticateMercadonaBrowser(
     }
   } catch (err: any) {
     if (err.message?.includes('timeout') || err.message?.includes('Timeout')) {
-      throw new Error('Timeout esperando login en Mercadona. Verifica tus credenciales.')
+      throw new Error('Timeout esperando respuesta de Mercadona. Verifica tus credenciales.')
     }
-    throw new Error(`Error en login de Mercadona: ${err.message}`)
+    throw err
   } finally {
     await browser?.close()
   }

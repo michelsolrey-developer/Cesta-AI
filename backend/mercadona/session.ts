@@ -108,8 +108,10 @@ export async function createOrRefreshSession(
   wh: string,
   launcher?: BrowserLauncher,
   codigoPostal = '28001',
+  name?: string,
+  lastName?: string,
 ): Promise<MercadonaSession> {
-  const { access_token, customer_id } = await authenticateMercadonaBrowser(email, password, wh, launcher, codigoPostal, userId)
+  const { access_token, customer_id } = await authenticateMercadonaBrowser(email, password, wh, launcher, codigoPostal, userId, name, lastName)
 
   // Seed cart version from live state so we don't clash
   const cart = await getCarritoMercadona(customer_id, access_token, wh)
