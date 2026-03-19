@@ -48,7 +48,7 @@ export function CartFooter() {
         const msg = err instanceof Error ? err.message : ''
 
         if (msg === 'sin_sesion') {
-          setLoadingText('Iniciando sesión… (15-20s)')
+          setLoadingText('Iniciando sesión… (puede aparecer una ventana — resuelve el CAPTCHA si aparece)')
           showToast('Autenticando con Mercadona, por favor espera…', 'info')
           try {
             const creds = await getCredenciales(token)
