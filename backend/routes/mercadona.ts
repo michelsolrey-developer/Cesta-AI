@@ -318,6 +318,84 @@ export const mercadonaRoutes: FastifyPluginAsync = async (app) => {
     }
   })
 
+  // ── Registro de cuenta Mercadona ─────────────────────────────────────────
+
+  /**
+   * POST /api/mercadona/registrar
+   * Crea una cuenta nueva en Mercadona y abre sesión inmediatamente.
+   *
+   * Body: { name, lastName, email, password, postalCode }
+   *
+   * En caso de éxito guarda las credenciales cifradas en el perfil del usuario
+   * y crea una sesión activa, igual que /api/mercadona/sesion.
+   */
+  app.post('/api/mercadona/registrar', async (req, reply) => {
+    const user = await verificarUsuario(req)
+    const { name, lastName, email, password, postalCode } = req.body as {
+      name: string; lastName: string; email: string
+      password: string; postalCode: string
+    }
+
+    if (!name || !lastName || !email || !password || !postalCode)
+      return reply.status(400).send({ error: 'Todos los campos son obligatorios: name, lastName, email, password, postalCode' })
+
+    const { createMercadonaAccount } = await import('../mercadona/register.js')
+    const { almacenDesdePostal } = await import('../mercadona/search.js')
+    const { getCarritoMercadona, MERCADONA_BASE: BASE } = await import('../mercadona/cart.js')
+    const { cifrarCredenciales } = await import('../crypto.js')
+    const { db, users } = await import('../database.js')
+    const { eq } = await import('drizzle-orm')
+    const { SESSION_TTL_MS } = await import('../mercadona/session.js')
+
+    const wh = almacenDesdePostal(postalCode)
+
+    console.log(`[Registrar] Creando cuenta Mercadona para ${email} wh=${wh}`)
+
+    let result
+    try {
+      result = await createMercadonaAccount({ name, lastName, email, password, postalCode, wh })
+    } catch (err: any) {
+      console.error(`[Registrar] Error:`, err.message)
+      if (err.message === 'email_ya_registrado')
+        return reply.status(409).send({ error: 'email_ya_registrado', message: 'Este email ya tiene una cuenta en Mercadona.' })
+      return reply.status(502).send({ error: 'error_registro', message: err.message })
+    }
+
+    // Save encrypted credentials on the CESTA user profile
+    const credencialesEnc = cifrarCredenciales({ email, password }, user.id)
+    await db.update(users).set({ credencialesEnc, codigo_postal: postalCode }).where(eq(users.id, user.id))
+
+    // Open an in-memory session immediately (no browser needed)
+    try {
+      const { _setSession } = await import('../mercadona/session.js')
+      const cart = await getCarritoMercadona(result.customerId, result.accessToken, wh)
+      _setSession(user.id, {
+        accessToken:       result.accessToken,
+        customerId:        result.customerId,
+        wh,
+        expiresAt:         Date.now() + SESSION_TTL_MS,
+        cartVersion:       cart.version,
+        cartId:            cart.id,
+        checkoutId:        null,
+        selectedAddressId: null,
+        selectedSlotId:    null,
+        selectedDeliveryDate: null,
+        selectedCardId:    null,
+        credsEnc:          credencialesEnc,
+      })
+      console.log(`[Registrar] Sesión abierta customerId=${result.customerId} wh=${wh}`)
+    } catch (err: any) {
+      // Non-fatal: account was created, session open can be retried via /sesion
+      console.warn(`[Registrar] Cuenta creada pero sesión no abierta:`, err.message)
+    }
+
+    return {
+      ok: true,
+      customerId: result.customerId,
+      customer:   result.customer,
+    }
+  })
+
   // ── Utilidades ────────────────────────────────────────────────────────────
 
   app.get('/test-mercadona', async (req) => {
