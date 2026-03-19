@@ -11,6 +11,7 @@
 import { cifrarCredenciales, descifrarCredenciales } from '../crypto.js'
 import { getCarritoMercadona } from './cart.js'
 import { authenticateMercadonaBrowser, type BrowserLauncher } from './browser.js'
+import { checkEmailMercadona, createMercadonaAccount } from './register.js'
 
 // ─────────────────────────────────────────────
 // Types
@@ -97,9 +98,13 @@ export function _setSession(userId: string, session: MercadonaSession): void {
 /**
  * Create or refresh a Mercadona session for userId.
  *
- * 1. Calls autenticarMercadona() to get access_token + customer_id
- * 2. Reads current cart (GET /cart/) to seed cartVersion
- * 3. Stores encrypted credentials for future silent re-auth
+ * Auth strategy:
+ *   - New account (email not in Mercadona): REST API registration — no reCAPTCHA,
+ *     no browser needed. Requires name + lastName.
+ *   - Existing account: Playwright browser login — handles reCAPTCHA naturally.
+ *
+ * After obtaining tokens, reads the current cart to seed cartVersion and
+ * stores encrypted credentials for silent re-auth when the token expires.
  */
 export async function createOrRefreshSession(
   userId: string,
@@ -111,7 +116,34 @@ export async function createOrRefreshSession(
   name?: string,
   lastName?: string,
 ): Promise<MercadonaSession> {
-  const { access_token, customer_id } = await authenticateMercadonaBrowser(email, password, wh, launcher, codigoPostal, userId, name, lastName)
+  // ── Decide auth path ──────────────────────────────────────────────────────
+  //
+  // Check whether the account exists BEFORE opening any browser.
+  // Registration via REST has no reCAPTCHA; login via browser handles it naturally.
+  // This avoids the reCAPTCHA image challenge that appears when Playwright
+  // tries to submit the registration form inside the browser.
+
+  const accountExists = await checkEmailMercadona(email, wh)
+
+  let access_token: string
+  let customer_id: string
+
+  if (!accountExists) {
+    // ── New account — register via REST API (no reCAPTCHA) ──
+    if (!name || !lastName) {
+      throw new Error('cuenta no existe')
+    }
+    console.log(`[Session] Nueva cuenta detectada para ${email} — registrando vía REST`)
+    const result = await createMercadonaAccount({ name, lastName, email, password, postalCode: codigoPostal, wh })
+    access_token = result.accessToken
+    customer_id  = result.customerId
+  } else {
+    // ── Existing account — login via browser (passes reCAPTCHA naturally) ──
+    console.log(`[Session] Cuenta existente para ${email} — autenticando vía browser`)
+    const tokens = await authenticateMercadonaBrowser(email, password, wh, launcher, codigoPostal, userId)
+    access_token = tokens.access_token
+    customer_id  = tokens.customer_id
+  }
 
   // Seed cart version from live state so we don't clash
   const cart = await getCarritoMercadona(customer_id, access_token, wh)

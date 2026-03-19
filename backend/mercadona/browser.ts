@@ -19,22 +19,15 @@
 //   8. Wait for localStorage["MO-user"] = { uuid, token }
 //   9. Save storage state for next time (reCAPTCHA cookies persist)
 //
-// Flow (registration — new account):
-//   Steps 1-6 identical.
-//   After email submit Mercadona shows a registration form instead of a
-//   password field (event: auth_create_account_view in Amplitude analytics).
-//   7. Fill name, last name, password → submit
-//   8. Wait for localStorage["MO-user"] = { uuid, token }
-//   9. Save storage state
-//
 // Notes on Mercadona's DOM:
 //   - Postal code: input[name="postalCode"], ym-hide-content class → force:true
 //   - Email: input[name="email"], ym-hide-content class → force:true
 //   - Password: input[type="password"] or input[name="password"] → force:true
-//   - Name (register): input[name="name"]
-//   - Last name (register): input[name="last_name"]
 //   - Login trigger: button.drop-down__trigger:has-text("dentif")
 //   - Cookie consent: button:has-text("Aceptar") → force:true
+//
+// Note: registration (new accounts) is handled via REST API in register.ts —
+// the browser is only used for LOGIN of existing accounts.
 // ─────────────────────────────────────────────
 
 import { chromium, type Browser, type BrowserContext } from 'playwright'
@@ -115,20 +108,15 @@ export const headedLauncher: BrowserLauncher = () =>
 // ─────────────────────────────────────────────
 
 /**
- * Logs into (or registers on) Mercadona using a real browser, returns tokens.
- *
- * Detects automatically whether the account exists:
- *   - existing account → fills password → submits
- *   - new account      → fills name, last name, password → submits
+ * Logs into Mercadona using a real browser, returns tokens.
+ * Only called for existing accounts — new accounts use the REST API in register.ts.
  *
  * @param email        Mercadona account email
- * @param password     Mercadona account password (or desired password for new accounts)
+ * @param password     Mercadona account password
  * @param wh           Warehouse code (e.g. 'bcn1', 'mad1')
  * @param launcher     Browser launcher — defaults to headless Chromium
  * @param codigoPostal Postal code for the warehouse selector modal
  * @param userId       Used to scope the saved storage state file
- * @param name         First name — required only when creating a new account
- * @param lastName     Last name  — required only when creating a new account
  */
 export async function authenticateMercadonaBrowser(
   email: string,
@@ -137,8 +125,6 @@ export async function authenticateMercadonaBrowser(
   launcher?: BrowserLauncher,
   codigoPostal = '28001',
   userId = 'default',
-  name?: string,
-  lastName?: string,
 ): Promise<MercadonaBrowserTokens> {
   let browser: Browser | null = null
 
@@ -215,53 +201,16 @@ export async function authenticateMercadonaBrowser(
     await emailInput.fill(email, { force: true })
     await page.locator('button[type="submit"]').first().click()
 
-    // ── Step 3: detect login vs registration form ──
+    // ── Step 3: fill password ──
     //
-    // After submitting the email Mercadona calls check-email internally.
-    //   • account exists  → password input appears        (login path)
-    //   • account new     → name + last_name inputs appear (registration path)
-    //
-    // We race both selectors with a 15s timeout and branch accordingly.
-    const PASSWORD_SEL  = 'input[type="password"], input[name="password"]'
-    const NAME_SEL      = 'input[name="name"]'
-
-    const nextStep = await Promise.race([
-      page.waitForSelector(PASSWORD_SEL, { timeout: 15_000 }).then(() => 'login'   as const),
-      page.waitForSelector(NAME_SEL,     { timeout: 15_000 }).then(() => 'register' as const),
-    ])
-
-    if (nextStep === 'register') {
-      // ── Registration path ──
-      if (!name || !lastName) {
-        throw new Error(
-          'La cuenta no existe en Mercadona. Proporciona "name" y "lastName" para crear una cuenta nueva.',
-        )
-      }
-
-      console.log(`[Browser] Cuenta nueva detectada para ${email} — completando registro`)
-
-      const nameInput     = page.locator('input[name="name"]').first()
-      const lastNameInput = page.locator('input[name="last_name"], input[name="lastName"], input[name="surname"]').first()
-      const passInput     = page.locator(PASSWORD_SEL).first()
-
-      await nameInput.waitFor({ state: 'visible', timeout: 10_000 })
-      await nameInput.fill(name, { force: true })
-
-      await lastNameInput.waitFor({ state: 'visible', timeout: 10_000 })
-      await lastNameInput.fill(lastName, { force: true })
-
-      await passInput.waitFor({ state: 'visible', timeout: 10_000 })
-      await passInput.fill(password, { force: true })
-
-      await page.locator('button[type="submit"]').first().click()
-
-    } else {
-      // ── Login path ──
-      const passwordInput = page.locator(PASSWORD_SEL).first()
-      await passwordInput.waitFor({ state: 'visible', timeout: 15_000 })
-      await passwordInput.fill(password, { force: true })
-      await page.locator('button[type="submit"]').first().click()
-    }
+    // session.ts guarantees this function is only called for existing accounts
+    // (checkEmailMercadona returned true before we got here), so the password
+    // field is always what appears next.
+    const PASSWORD_SEL = 'input[type="password"], input[name="password"]'
+    const passwordInput = page.locator(PASSWORD_SEL).first()
+    await passwordInput.waitFor({ state: 'visible', timeout: 15_000 })
+    await passwordInput.fill(password, { force: true })
+    await page.locator('button[type="submit"]').first().click()
 
     // ── Step 4: wait for success OR fail fast on known error messages ──
     //
