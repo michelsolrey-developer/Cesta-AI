@@ -263,21 +263,59 @@ export async function authenticateMercadonaBrowser(
       await page.locator('button[type="submit"]').first().click()
     }
 
-    // ── Step 4: wait for MO-user token in localStorage ──
-    const tokens = await page.waitForFunction(
-      () => {
-        const raw = localStorage.getItem('MO-user')
-        if (!raw) return null
-        try {
-          const parsed = JSON.parse(raw)
-          return parsed?.token && parsed?.uuid ? parsed : null
-        } catch { return null }
-      },
-      { timeout: AUTH_TIMEOUT_MS, polling: 500 },
-    )
+    // ── Step 4: wait for success OR fail fast on known error messages ──
+    //
+    // Race three conditions so we never wait the full 60s on a wrong password:
+    //   A) MO-user appears in localStorage            → success
+    //   B) "La contraseña no es válida" visible       → wrong password
+    //   C) Generic error text ("no válida", "error")  → other auth error
+    const ERROR_SEL = 'text="La contraseña no es válida."'
+    const ERROR_SEL2 = '[class*="error"]:visible, [class*="Error"]:visible'
 
-    const moUser = await tokens.jsonValue() as { token: string; uuid: string } | null
-    if (!moUser?.token || !moUser?.uuid) {
+    type AuthOutcome = { ok: true; token: string; uuid: string } | { ok: false; reason: string }
+
+    const outcome = await Promise.race<AuthOutcome>([
+      // Success: MO-user set in localStorage
+      page.waitForFunction(
+        () => {
+          const raw = localStorage.getItem('MO-user')
+          if (!raw) return null
+          try {
+            const p = JSON.parse(raw)
+            return p?.token && p?.uuid ? p : null
+          } catch { return null }
+        },
+        { timeout: AUTH_TIMEOUT_MS, polling: 500 },
+      ).then(handle => handle.jsonValue() as Promise<{ token: string; uuid: string }>)
+       .then(p => ({ ok: true as const, token: p.token, uuid: p.uuid })),
+
+      // Fail fast: password error text appears
+      page.waitForSelector(ERROR_SEL, { timeout: AUTH_TIMEOUT_MS })
+        .then(el => el.textContent())
+        .then(txt => ({ ok: false as const, reason: txt?.trim() ?? 'Contraseña no válida' })),
+
+      // Fail fast: any visible error element with relevant text
+      page.waitForFunction(
+        () => {
+          const els = document.querySelectorAll('[class*="error"], [class*="Error"], [class*="invalid"]')
+          for (const el of Array.from(els)) {
+            const txt = (el as HTMLElement).innerText?.toLowerCase() ?? ''
+            if (txt.includes('contraseña') || txt.includes('válida') || txt.includes('incorrecta')) {
+              return (el as HTMLElement).innerText.trim()
+            }
+          }
+          return null
+        },
+        { timeout: AUTH_TIMEOUT_MS, polling: 800 },
+      ).then(handle => handle.jsonValue() as Promise<string>)
+       .then(reason => ({ ok: false as const, reason })),
+    ])
+
+    if (!outcome.ok) {
+      throw new Error(`credenciales_invalidas: ${outcome.reason}`)
+    }
+
+    if (!outcome.token || !outcome.uuid) {
       throw new Error('Autenticación completada pero MO-user no encontrado en localStorage')
     }
 
@@ -285,10 +323,12 @@ export async function authenticateMercadonaBrowser(
     await context.storageState({ path: statePath })
 
     return {
-      access_token: moUser.token,
-      customer_id: moUser.uuid,
+      access_token: outcome.token,
+      customer_id:  outcome.uuid,
     }
   } catch (err: any) {
+    // Re-throw known errors as-is; wrap unexpected timeouts
+    if (err.message?.startsWith('credenciales_invalidas')) throw err
     if (err.message?.includes('timeout') || err.message?.includes('Timeout')) {
       throw new Error('Timeout esperando respuesta de Mercadona. Verifica tus credenciales.')
     }

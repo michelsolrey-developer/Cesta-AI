@@ -94,7 +94,9 @@ export const mercadonaRoutes: FastifyPluginAsync = async (app) => {
       console.error(`[Sesión] Error:`, err.message)
       if (err.message === 'recaptcha_blocked')
         return reply.status(503).send({ error: 'recaptcha_blocked', message: 'reCAPTCHA bloqueó el acceso. Contacta con soporte.' })
-      return reply.status(400).send({ error: 'credenciales_invalidas', message: err.message })
+      if (err.message?.startsWith('credenciales_invalidas'))
+        return reply.status(401).send({ error: 'credenciales_invalidas', message: err.message.replace('credenciales_invalidas: ', '') })
+      return reply.status(400).send({ error: 'error_sesion', message: err.message })
     }
   })
 
