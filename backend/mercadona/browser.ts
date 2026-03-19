@@ -161,7 +161,11 @@ export async function authenticateMercadonaBrowser(
     await page.waitForTimeout(2000)
 
     // ── Fast path: if saved state already has a valid MO-user token, return immediately ──
-    const existingRaw = await page.evaluate(() => localStorage.getItem('MO-user'))
+    // Wrapped in try/catch because localStorage access throws SecurityError when the
+    // page is on a restricted origin (e.g. right after a redirect).
+    const existingRaw = await page.evaluate(() => {
+      try { return localStorage.getItem('MO-user') } catch { return null }
+    })
     const existing = parseMOUser(existingRaw)
     if (existing) {
       await context.storageState({ path: statePath })
@@ -224,12 +228,14 @@ export async function authenticateMercadonaBrowser(
     type AuthOutcome = { ok: true; token: string; uuid: string } | { ok: false; reason: string }
 
     const outcome = await Promise.race<AuthOutcome>([
-      // Success: MO-user set in localStorage
+      // Success: MO-user set in localStorage.
+      // The outer try/catch covers SecurityError thrown when the polling fires
+      // during a page navigation (localStorage briefly inaccessible).
       page.waitForFunction(
         () => {
-          const raw = localStorage.getItem('MO-user')
-          if (!raw) return null
           try {
+            const raw = localStorage.getItem('MO-user')
+            if (!raw) return null
             const p = JSON.parse(raw)
             return p?.token && p?.uuid ? p : null
           } catch { return null }
@@ -246,13 +252,15 @@ export async function authenticateMercadonaBrowser(
       // Fail fast: any visible error element with relevant text
       page.waitForFunction(
         () => {
-          const els = document.querySelectorAll('[class*="error"], [class*="Error"], [class*="invalid"]')
-          for (const el of Array.from(els)) {
-            const txt = (el as HTMLElement).innerText?.toLowerCase() ?? ''
-            if (txt.includes('contraseña') || txt.includes('válida') || txt.includes('incorrecta')) {
-              return (el as HTMLElement).innerText.trim()
+          try {
+            const els = document.querySelectorAll('[class*="error"], [class*="Error"], [class*="invalid"]')
+            for (const el of Array.from(els)) {
+              const txt = (el as HTMLElement).innerText?.toLowerCase() ?? ''
+              if (txt.includes('contraseña') || txt.includes('válida') || txt.includes('incorrecta')) {
+                return (el as HTMLElement).innerText.trim()
+              }
             }
-          }
+          } catch { /* ignore SecurityError during navigation */ }
           return null
         },
         { timeout: AUTH_TIMEOUT_MS, polling: 800 },
@@ -278,6 +286,10 @@ export async function authenticateMercadonaBrowser(
   } catch (err: any) {
     // Re-throw known errors as-is; wrap unexpected timeouts
     if (err.message?.startsWith('credenciales_invalidas')) throw err
+    if (err.message?.includes('SecurityError')) {
+      // localStorage access denied during a page navigation — treat as transient timeout
+      throw new Error('Timeout esperando respuesta de Mercadona (navegación interrumpida). Inténtalo de nuevo.')
+    }
     if (err.message?.includes('timeout') || err.message?.includes('Timeout')) {
       throw new Error('Timeout esperando respuesta de Mercadona. Verifica tus credenciales.')
     }
