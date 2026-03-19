@@ -56,6 +56,8 @@ function parseErrorMsg(d: Record<string, unknown>, fallback: string): string {
   return raw
 }
 
+const API_BASE = import.meta.env.VITE_API_URL ?? ''
+
 async function request<T>(
   url: string,
   token: string,
@@ -68,7 +70,7 @@ async function request<T>(
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json'
   }
-  const res = await fetch(url, { ...options, headers })
+  const res = await fetch(`${API_BASE}${url}`, { ...options, headers })
   if (!res.ok) {
     let msg = `Error ${res.status}`
     try {
@@ -156,7 +158,7 @@ export async function iniciarCheckout(
   productos: Array<{ product_id: string; quantity: number }>
 ): Promise<{ checkoutId: string; direcciones: Direccion[]; slots?: Slot[] }> {
   // First sync cart to Mercadona
-  const cartRes = await fetch('/api/mercadona/checkout', {
+  const cartRes = await fetch(`${API_BASE}/api/mercadona/checkout`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ productos }),
@@ -174,7 +176,7 @@ export async function iniciarCheckout(
   }
 
   // Then initiate checkout flow
-  const iniRes = await fetch('/api/mercadona/checkout/iniciar', {
+  const iniRes = await fetch(`${API_BASE}/api/mercadona/checkout/iniciar`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: '{}',
@@ -240,7 +242,7 @@ export async function getCompras(token: string): Promise<Compra[]> {
 
 export async function checkHealth(): Promise<boolean> {
   try {
-    const res = await fetch('/health', { signal: AbortSignal.timeout(4000) })
+    const res = await fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(4000) })
     return res.ok
   } catch {
     return false
