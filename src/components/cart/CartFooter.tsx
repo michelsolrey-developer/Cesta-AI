@@ -62,13 +62,17 @@ export function CartFooter() {
             setCheckoutStep('direccion')
           } catch (sessionErr) {
             const sessionMsg = sessionErr instanceof Error ? sessionErr.message : ''
-            // Backend throws this when email doesn't exist in Mercadona and
-            // name/lastName weren't supplied — ask the user for them.
             if (sessionMsg.includes('cuenta no existe')) {
+              // New account — ask for name/lastName to register
               setNeedsNameFields(true)
               setShowCreds(true)
-            } else {
+            } else if (sessionMsg.toLowerCase().includes('recaptcha')) {
+              // reCAPTCHA hard block — credentials won't help
               showToast(sessionMsg || 'Error al autenticar con Mercadona', 'error')
+            } else {
+              // Wrong password, timeout, no credentials saved, etc.
+              // Show the credentials form so the user can update them.
+              setShowCreds(true)
             }
           }
         } else if (msg === 'sin_credenciales') {
