@@ -8,7 +8,7 @@
     "dev:frontend": "vite",
     "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
     "build": "vite build",
-    "start": "node --loader tsx backend/server.ts",
+    "start": "tsx backend/server.ts",
     "db:push": "drizzle-kit push",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -28,7 +28,8 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.30.3",
-    "zustand": "^5.0.12"
+    "zustand": "^5.0.12",
+    "tsx": "^4.0.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.58.2",
@@ -44,7 +45,6 @@
     "concurrently": "^9.2.1",
     "drizzle-kit": "^0.30.0",
     "jsdom": "^29.0.0",
-    "tsx": "^4.0.0",
     "typescript": "^5.0.0",
     "vitest": "^4.1.0"
   }
