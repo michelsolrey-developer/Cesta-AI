@@ -69,10 +69,16 @@ export function CartFooter() {
             } else if (sessionMsg.toLowerCase().includes('recaptcha')) {
               // reCAPTCHA hard block — credentials won't help
               showToast(sessionMsg || 'Error al autenticar con Mercadona', 'error')
-            } else {
-              // Wrong password, timeout, no credentials saved, etc.
-              // Show the credentials form so the user can update them.
+            } else if (sessionMsg.toLowerCase().includes('executable') || sessionMsg.toLowerCase().includes('browsertype') || sessionMsg.toLowerCase().includes('playwright')) {
+              // Infrastructure error (browser not available on server) — not a credentials problem
+              showToast('El servicio de automatización no está disponible en este momento. Inténtalo de nuevo en unos minutos.', 'error')
+            } else if (sessionMsg.includes('credenciales_invalidas')) {
+              // Wrong password — show form so user can correct it
+              showToast('Credenciales de Mercadona incorrectas. Actualízalas.', 'error')
               setShowCreds(true)
+            } else {
+              // Unknown error — show as toast, not credentials form
+              showToast(sessionMsg || 'Error al autenticar con Mercadona', 'error')
             }
           }
         } else if (msg === 'sin_credenciales') {

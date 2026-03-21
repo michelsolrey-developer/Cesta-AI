@@ -36,40 +36,53 @@ function getRedisConnection() {
     port: Number(process.env.REDIS_PORT) || 6379,
   }
 }
-const conexionRedis = getRedisConnection()
 
-// ── La cola de compras ──
-// Aquí se añaden los jobs cuando un usuario pide ejecutar una compra
-export const compraQueue = new Queue('compras', {
-  connection: conexionRedis,
-})
+// ── Lazy initialization ──
+// Queue and Worker are only created when Redis is actually available.
+// If REDIS_URL is missing the server still starts — queued purchases
+// will fail gracefully instead of crashing on startup.
 
-// ── El worker ──
-// Este proceso coge un job de la cola y lo ejecuta
-// Cuando lleguemos al agente browser (Playwright),
-// aquí es donde llamaremos a browser.ts
-export const compraWorker = new Worker('compras', async (job) => {
-  console.log(`\n🤖 Ejecutando compra #${job.id}`)
-  console.log(`   Usuario: ${job.data.userId}`)
-  console.log(`   Supermercado: ${job.data.supermercado}`)
-  console.log(`   Lista: ${job.data.listaId}`)
+let _compraQueue: Queue | null = null
+let _compraWorker: Worker | null = null
 
-  // TODO: Aquí llamaremos al agente browser
-  // cuando implementemos Playwright
-  // await ejecutarCompraConBrowser(job.data)
+function isRedisConfigured(): boolean {
+  return !!(process.env.REDIS_URL || process.env.REDIS_HOST)
+}
 
-  console.log(`✅ Compra #${job.id} completada\n`)
-  return { ok: true }
-}, {
-  connection: conexionRedis,
-  concurrency: 3, // Máximo 3 compras simultáneas
-})
+export function getCompraQueue(): Queue {
+  if (!_compraQueue) {
+    if (!isRedisConfigured()) throw new Error('REDIS_URL no configurado — añádelo en las variables de entorno de Render')
+    _compraQueue = new Queue('compras', { connection: getRedisConnection() })
+  }
+  return _compraQueue
+}
 
-// Eventos del worker para logging
-compraWorker.on('completed', (job) => {
-  console.log(`✅ Job ${job.id} completado`)
-})
+function initWorker() {
+  if (_compraWorker || !isRedisConfigured()) return
+  _compraWorker = new Worker('compras', async (job) => {
+    console.log(`\n🤖 Ejecutando compra #${job.id}`)
+    console.log(`   Usuario: ${job.data.userId}`)
+    console.log(`   Supermercado: ${job.data.supermercado}`)
+    console.log(`   Lista: ${job.data.listaId}`)
 
-compraWorker.on('failed', (job, err) => {
-  console.error(`❌ Job ${job?.id} falló:`, err.message)
-})
+    // TODO: Aquí llamaremos al agente browser
+    // cuando implementemos Playwright
+    // await ejecutarCompraConBrowser(job.data)
+
+    console.log(`✅ Compra #${job.id} completada\n`)
+    return { ok: true }
+  }, {
+    connection: getRedisConnection(),
+    concurrency: 3,
+  })
+
+  _compraWorker.on('completed', (job) => console.log(`✅ Job ${job.id} completado`))
+  _compraWorker.on('failed', (job, err) => console.error(`❌ Job ${job?.id} falló:`, err.message))
+}
+
+// Start worker only if Redis is available
+if (isRedisConfigured()) {
+  initWorker()
+} else {
+  console.warn('[queue] REDIS_URL no configurado — cola de compras desactivada. Añade REDIS_URL en Render para activarla.')
+}
