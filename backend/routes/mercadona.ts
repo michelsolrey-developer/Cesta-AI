@@ -67,7 +67,9 @@ export const mercadonaRoutes: FastifyPluginAsync = async (app) => {
 
   app.post('/api/mercadona/sesion', async (req, reply) => {
     const user = await verificarUsuario(req)
-    const { email, password } = req.body as { email: string; password: string }
+    const { email, password, name, lastName } = req.body as {
+      email: string; password: string; name?: string; lastName?: string
+    }
 
     if (!email || !password)
       return reply.status(400).send({ error: 'email y password requeridos' })
@@ -79,14 +81,24 @@ export const mercadonaRoutes: FastifyPluginAsync = async (app) => {
     console.log(`[Sesión] Lanzando browser para ${user.email} → wh=${wh}`)
 
     try {
-      const session = await createOrRefreshSession(user.id, email, password, wh, undefined, user.codigo_postal || '28001')
+      const session = await createOrRefreshSession(
+        user.id, email, password, wh,
+        undefined,
+        user.codigo_postal || '28001',
+        name,
+        lastName,
+      )
       console.log(`[Sesión] Creada para ${user.email} → wh=${wh}, cartVersion=${session.cartVersion}`)
       return { ok: true, customerId: session.customerId, cartVersion: session.cartVersion }
     } catch (err: any) {
       console.error(`[Sesión] Error:`, err.message)
       if (err.message === 'recaptcha_blocked')
         return reply.status(503).send({ error: 'recaptcha_blocked', message: 'reCAPTCHA bloqueó el acceso. Contacta con soporte.' })
-      return reply.status(400).send({ error: 'credenciales_invalidas', message: err.message })
+      if (err.message?.startsWith('credenciales_invalidas'))
+        return reply.status(401).send({ error: 'credenciales_invalidas', message: err.message.replace('credenciales_invalidas: ', '') })
+      if (err.message === 'cuenta no existe')
+        return reply.status(400).send({ error: 'cuenta no existe', message: 'La cuenta no existe en Mercadona. Proporciona "name" y "lastName" para crear una cuenta nueva.' })
+      return reply.status(400).send({ error: 'error_sesion', message: err.message })
     }
   })
 

@@ -145,11 +145,13 @@ export async function sendChat(
 export async function crearSesionMercadona(
   token: string,
   email: string,
-  password: string
+  password: string,
+  name?: string,
+  lastName?: string,
 ): Promise<void> {
   return request<void>('/api/mercadona/sesion', token, {
     method: 'POST',
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, name, lastName }),
   })
 }
 
