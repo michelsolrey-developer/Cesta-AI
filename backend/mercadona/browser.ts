@@ -278,45 +278,62 @@ export async function authenticateMercadonaBrowser(
 
     type AuthOutcome = { ok: true; token: string; uuid: string } | { ok: false; reason: string }
 
-    const outcome = await Promise.race<AuthOutcome>([
-      // Success: MO-user set in localStorage.
-      // The outer try/catch covers SecurityError thrown when the polling fires
-      // during a page navigation (localStorage briefly inaccessible).
-      page.waitForFunction(
-        () => {
-          try {
-            const raw = localStorage.getItem('MO-user')
-            if (!raw) return null
-            const p = JSON.parse(raw)
-            return p?.token && p?.uuid ? p : null
-          } catch { return null }
-        },
-        { timeout: AUTH_TIMEOUT_MS, polling: 500 },
-      ).then(handle => handle.jsonValue() as Promise<{ token: string; uuid: string }>)
-       .then(p => ({ ok: true as const, token: p.token, uuid: p.uuid })),
+    // ── Helper: wrap a Playwright waiter so it never rejects ──────────────────
+    // Promise.race rejects on the FIRST rejection. If multiple waiters all
+    // timeout simultaneously (e.g. at AUTH_TIMEOUT_MS), every subsequent
+    // rejection becomes an unhandled rejection that crashes Node ≥15.
+    // Wrapping each waiter so it resolves to `null` on rejection means only
+    // our explicit timeout promise drives the failure path.
+    const safe = <T>(p: Promise<T>) => p.catch(() => null)
+
+    const outcome = await Promise.race<AuthOutcome | null>([
+      // Success: MO-user set in localStorage
+      safe(
+        page.waitForFunction(
+          () => {
+            try {
+              const raw = localStorage.getItem('MO-user')
+              if (!raw) return null
+              const p = JSON.parse(raw)
+              return p?.token && p?.uuid ? p : null
+            } catch { return null }
+          },
+          { timeout: AUTH_TIMEOUT_MS, polling: 500 },
+        ).then(handle => handle.jsonValue() as Promise<{ token: string; uuid: string }>)
+         .then(p => ({ ok: true as const, token: p.token, uuid: p.uuid })),
+      ),
 
       // Fail fast: password error text appears
-      page.waitForSelector(ERROR_SEL, { timeout: AUTH_TIMEOUT_MS })
-        .then(el => el.textContent())
-        .then(txt => ({ ok: false as const, reason: txt?.trim() ?? 'Contraseña no válida' })),
+      safe(
+        page.waitForSelector(ERROR_SEL, { timeout: AUTH_TIMEOUT_MS })
+          .then(el => el.textContent())
+          .then(txt => ({ ok: false as const, reason: txt?.trim() ?? 'Contraseña no válida' })),
+      ),
 
       // Fail fast: any visible error element with relevant text
-      page.waitForFunction(
-        () => {
-          try {
-            const els = document.querySelectorAll('[class*="error"], [class*="Error"], [class*="invalid"]')
-            for (const el of Array.from(els)) {
-              const txt = (el as HTMLElement).innerText?.toLowerCase() ?? ''
-              if (txt.includes('contraseña') || txt.includes('válida') || txt.includes('incorrecta')) {
-                return (el as HTMLElement).innerText.trim()
+      safe(
+        page.waitForFunction(
+          () => {
+            try {
+              const els = document.querySelectorAll('[class*="error"], [class*="Error"], [class*="invalid"]')
+              for (const el of Array.from(els)) {
+                const txt = (el as HTMLElement).innerText?.toLowerCase() ?? ''
+                if (txt.includes('contraseña') || txt.includes('válida') || txt.includes('incorrecta')) {
+                  return (el as HTMLElement).innerText.trim()
+                }
               }
-            }
-          } catch { /* ignore SecurityError during navigation */ }
-          return null
-        },
-        { timeout: AUTH_TIMEOUT_MS, polling: 800 },
-      ).then(handle => handle.jsonValue() as Promise<string>)
-       .then(reason => ({ ok: false as const, reason })),
+            } catch { /* ignore SecurityError during navigation */ }
+            return null
+          },
+          { timeout: AUTH_TIMEOUT_MS, polling: 800 },
+        ).then(handle => handle.jsonValue() as Promise<string>)
+         .then(reason => ({ ok: false as const, reason })),
+      ),
+
+      // Explicit timeout — resolves (never rejects) so no unhandled rejection
+      new Promise<AuthOutcome>(resolve =>
+        setTimeout(() => resolve({ ok: false, reason: 'timeout' }), AUTH_TIMEOUT_MS)
+      ),
     ])
 
     if (!outcome.ok) {
