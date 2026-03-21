@@ -14,7 +14,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "test:ui": "vitest --ui"
+    "test:ui": "vitest --ui",
+    "bootstrap:mercadona": "tsx scripts/bootstrap-mercadona-session.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.39.0",
