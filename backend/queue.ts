@@ -17,7 +17,7 @@
 // Librería: BullMQ (la más usada con Redis)
 // ─────────────────────────────────────────────
 
-import { Queue, Worker } from 'bullmq'
+import { Queue } from 'bullmq'
 
 // Configuración de Redis
 // Soporta Upstash (REDIS_URL=rediss://...) o Redis local
@@ -42,8 +42,17 @@ function getRedisConnection() {
 // If REDIS_URL is missing the server still starts — queued purchases
 // will fail gracefully instead of crashing on startup.
 
+// ── Note on Upstash compatibility ──────────────────────────────────────────
+// BullMQ requires blocking Redis commands (BRPOPLPUSH, Lua scripts) that
+// Upstash does not support. The Worker is therefore not started here.
+// When the purchase queue is implemented it will need a standard Redis
+// instance (e.g. Render Redis or Railway Redis), not Upstash.
+//
+// REDIS_URL (Upstash) is still used by pendingAuths.ts for 3DS token
+// storage, which only needs GET/SET/DEL — fully supported by Upstash.
+// ───────────────────────────────────────────────────────────────────────────
+
 let _compraQueue: Queue | null = null
-let _compraWorker: Worker | null = null
 
 function isRedisConfigured(): boolean {
   return !!(process.env.REDIS_URL || process.env.REDIS_HOST)
@@ -55,34 +64,4 @@ export function getCompraQueue(): Queue {
     _compraQueue = new Queue('compras', { connection: getRedisConnection() })
   }
   return _compraQueue
-}
-
-function initWorker() {
-  if (_compraWorker || !isRedisConfigured()) return
-  _compraWorker = new Worker('compras', async (job) => {
-    console.log(`\n🤖 Ejecutando compra #${job.id}`)
-    console.log(`   Usuario: ${job.data.userId}`)
-    console.log(`   Supermercado: ${job.data.supermercado}`)
-    console.log(`   Lista: ${job.data.listaId}`)
-
-    // TODO: Aquí llamaremos al agente browser
-    // cuando implementemos Playwright
-    // await ejecutarCompraConBrowser(job.data)
-
-    console.log(`✅ Compra #${job.id} completada\n`)
-    return { ok: true }
-  }, {
-    connection: getRedisConnection(),
-    concurrency: 3,
-  })
-
-  _compraWorker.on('completed', (job) => console.log(`✅ Job ${job.id} completado`))
-  _compraWorker.on('failed', (job, err) => console.error(`❌ Job ${job?.id} falló:`, err.message))
-}
-
-// Start worker only if Redis is available
-if (isRedisConfigured()) {
-  initWorker()
-} else {
-  console.warn('[queue] REDIS_URL no configurado — cola de compras desactivada. Añade REDIS_URL en Render para activarla.')
 }
