@@ -17,6 +17,40 @@ import { authenticateMercadonaBrowser, type BrowserLauncher } from './browser.js
 import { checkEmailMercadona, createMercadonaAccount } from './register.js'
 
 // ─────────────────────────────────────────────
+// Storage state token extraction
+// ─────────────────────────────────────────────
+
+/**
+ * Parses a Playwright storage state JSON and extracts the Mercadona access
+ * token from the MO-user localStorage entry, without launching a browser.
+ *
+ * Returns null if the storage state is missing, malformed, or has no token.
+ * The caller should fall back to browser auth in that case.
+ */
+function extractTokenFromStorageState(
+  storageStateJson: string,
+): { access_token: string; customer_id: string } | null {
+  try {
+    const state = JSON.parse(storageStateJson)
+    const origins: Array<{ origin: string; localStorage: Array<{ name: string; value: string }> }> =
+      state?.origins ?? []
+    for (const origin of origins) {
+      if (!origin.origin?.includes('mercadona')) continue
+      for (const entry of origin.localStorage ?? []) {
+        if (entry.name !== 'MO-user') continue
+        const moUser = JSON.parse(entry.value)
+        if (moUser?.token && moUser?.uuid) {
+          return { access_token: moUser.token, customer_id: moUser.uuid }
+        }
+      }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+// ─────────────────────────────────────────────
 // Types
 // ─────────────────────────────────────────────
 
@@ -151,8 +185,8 @@ export async function createOrRefreshSession(
 
   const accountExists = await checkEmailMercadona(email, wh)
 
-  let access_token: string
-  let customer_id: string
+  let access_token: string = ''
+  let customer_id: string = ''
   let refresh_token: string | undefined
 
   if (!accountExists) {
@@ -188,23 +222,40 @@ export async function createOrRefreshSession(
     }
 
     if (restAuthFailed) {
-      // Load saved storage state from DB so reCAPTCHA cookies survive Render deploys
+      // Load saved storage state from DB
       const [userRow] = await db.select({ mercadonaSessionState: users.mercadonaSessionState })
         .from(users).where(eq(users.id, userId))
       const savedStateJson = userRow?.mercadonaSessionState ?? undefined
 
-      const tokens = await authenticateMercadonaBrowser(
-        email, password, wh, launcher, codigoPostal, userId,
-        savedStateJson,
-        async (newStateJson) => {
-          await db.update(users)
-            .set({ mercadonaSessionState: newStateJson })
-            .where(eq(users.id, userId))
-          console.log(`[Session] Storage state guardado en DB para ${userId}`)
-        },
-      )
-      access_token = tokens.access_token
-      customer_id  = tokens.customer_id
+      // ── Fast path: extract token directly from saved storage state ──────────
+      // The bootstrap script saves a full Playwright storage state that includes
+      // MO-user in localStorage. If the token is still valid (~1h TTL), we can
+      // use it directly without launching a browser at all — avoiding the OOM
+      // crash on Render's free tier.
+      if (savedStateJson) {
+        const extracted = extractTokenFromStorageState(savedStateJson)
+        if (extracted) {
+          console.log(`[Session] Token extraído del storage state guardado para ${userId}`)
+          access_token = extracted.access_token
+          customer_id  = extracted.customer_id
+        }
+      }
+
+      // ── Slow path: browser (only if no valid token in storage state) ─────────
+      if (!access_token!) {
+        const tokens = await authenticateMercadonaBrowser(
+          email, password, wh, launcher, codigoPostal, userId,
+          savedStateJson,
+          async (newStateJson) => {
+            await db.update(users)
+              .set({ mercadonaSessionState: newStateJson })
+              .where(eq(users.id, userId))
+            console.log(`[Session] Storage state guardado en DB para ${userId}`)
+          },
+        )
+        access_token = tokens.access_token
+        customer_id  = tokens.customer_id
+      }
     }
   }
 
