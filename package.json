@@ -9,7 +9,6 @@
     "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
     "build": "vite build",
     "start": "tsx backend/server.ts",
-    "postinstall": "playwright install chromium --with-deps",
     "db:push": "drizzle-kit push",
     "test": "vitest run",
     "test:watch": "vitest",
