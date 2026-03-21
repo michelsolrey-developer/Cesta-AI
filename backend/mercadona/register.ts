@@ -17,7 +17,7 @@
 import { randomUUID } from 'crypto'
 
 const MERCADONA_BASE = 'https://tienda.mercadona.es/api'
-const WEB_VERSION    = 'v8587'
+const WEB_VERSION    = 'v8594'
 
 // ─────────────────────────────────────────────
 // Types

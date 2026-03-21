@@ -4,14 +4,13 @@ import type { Slot } from '../../types'
 
 interface CheckoutSlotProps {
   slots: Slot[]
-  onContinue: (slotId: string, date: string) => void
+  onContinue: (slot: Slot) => void
   onBack: () => void
   loading?: boolean
 }
 
 export function CheckoutSlot({ slots, onContinue, onBack, loading }: CheckoutSlotProps) {
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null)
-  const [selectedDate, setSelectedDate] = useState<string | null>(null)
 
   // Group by date
   const byDate: Record<string, Slot[]> = {}
@@ -21,15 +20,10 @@ export function CheckoutSlot({ slots, onContinue, onBack, loading }: CheckoutSlo
   }
 
   function handleContinue() {
-    let slotId = selectedSlotId
-    let date = selectedDate
-    if (!slotId && slots.length > 0) {
-      slotId = slots[0].id
-      date = slots[0].date
-    }
-    if (slotId && date) {
-      onContinue(slotId, date)
-    }
+    const slot = selectedSlotId
+      ? slots.find((s) => s.id === selectedSlotId)
+      : slots[0]
+    if (slot) onContinue(slot)
   }
 
   return (
@@ -53,10 +47,7 @@ export function CheckoutSlot({ slots, onContinue, onBack, loading }: CheckoutSlo
                     data-date={s.date}
                     className={`${styles.slotChip}${selectedSlotId === s.id ? ' ' + styles.slotActive : ''}`}
                     aria-pressed={selectedSlotId === s.id}
-                    onClick={() => {
-                      setSelectedSlotId(s.id)
-                      setSelectedDate(s.date)
-                    }}
+                    onClick={() => setSelectedSlotId(s.id)}
                   >
                     {s.timeFrom}–{s.timeTo}{s.price > 0 ? ` (${s.price.toFixed(2)}€)` : ''}
                   </button>

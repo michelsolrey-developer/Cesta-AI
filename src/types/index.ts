@@ -69,6 +69,14 @@ export interface Direccion {
   street: string
   city: string
   postalCode: string
+  // Raw fields passed back to backend for full delivery-info payload
+  addressRaw?: string
+  addressDetail?: string
+  comments?: string
+  latitude?: string
+  longitude?: string
+  enteredManually?: boolean
+  permanentAddress?: boolean
 }
 
 export interface Slot {
@@ -77,6 +85,12 @@ export interface Slot {
   timeFrom: string
   timeTo: string
   price: number
+  // Raw fields passed back to backend for full delivery-info payload
+  startIso?: string
+  endIso?: string
+  available?: boolean
+  open?: boolean
+  timezone?: string
 }
 
 export interface Tarjeta {
@@ -103,7 +117,7 @@ export interface EstadoResult {
   estado?: string
 }
 
-export type CheckoutStep = null | 'polling' | 'direccion' | 'slot' | 'pago' | 'confirmado'
+export type CheckoutStep = null | 'polling' | 'direccion' | 'slot' | 'telefono' | 'pago' | 'confirmado'
 
 export interface CheckoutData {
   checkoutId?: string
@@ -115,4 +129,5 @@ export interface CheckoutData {
   selectedSlotDate?: string
   selectedTarjetaId?: string
   totalPagado?: number
+  phoneSet?: boolean
 }

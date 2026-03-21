@@ -12,6 +12,8 @@ import type {
   Compra,
 } from '../types'
 
+export type { Direccion, Slot }
+
 /**
  * Extracts a human-readable error string from an API error body.
  *
@@ -158,7 +160,7 @@ export async function crearSesionMercadona(
 export async function iniciarCheckout(
   token: string,
   productos: Array<{ product_id: string; quantity: number }>
-): Promise<{ checkoutId: string; direcciones: Direccion[]; slots?: Slot[] }> {
+): Promise<{ checkoutId: string; direcciones: Direccion[]; slots?: Slot[]; phoneSet: boolean }> {
   // First sync cart to Mercadona
   const cartRes = await fetch(`${API_BASE}/api/mercadona/checkout`, {
     method: 'POST',
@@ -197,22 +199,38 @@ export async function iniciarCheckout(
 
 export async function elegirDireccion(
   token: string,
-  addressId: string
+  address: Direccion
 ): Promise<{ slots: Slot[] }> {
   return request<{ slots: Slot[] }>('/api/mercadona/checkout/direccion', token, {
     method: 'POST',
-    body: JSON.stringify({ addressId }),
+    body: JSON.stringify({ addressId: address.id, addressData: address }),
   })
 }
 
 export async function elegirSlot(
   token: string,
-  slotId: string,
-  date: string
+  slot: Slot
 ): Promise<{ tarjetas: Tarjeta[] }> {
   return request<{ tarjetas: Tarjeta[] }>('/api/mercadona/checkout/slot', token, {
     method: 'POST',
-    body: JSON.stringify({ slotId, date }),
+    body: JSON.stringify({ slotId: slot.id, date: slot.date, slotData: slot }),
+  })
+}
+
+export async function establecerTelefono(
+  token: string,
+  phoneNationalNumber: string,
+  phoneCountryCode = '34'
+): Promise<void> {
+  return request<void>('/api/mercadona/checkout/telefono', token, {
+    method: 'POST',
+    body: JSON.stringify({ phoneCountryCode, phoneNationalNumber }),
+  })
+}
+
+export async function agregarTarjetaNueva(token: string): Promise<{ provider: string; authParams: Record<string, string> }> {
+  return request<{ provider: string; authParams: Record<string, string> }>('/api/mercadona/checkout/nueva-tarjeta', token, {
+    method: 'POST',
   })
 }
 

@@ -4,7 +4,7 @@ import type { Direccion } from '../../types'
 
 interface CheckoutDireccionProps {
   direcciones: Direccion[]
-  onContinue: (addressId: string) => void
+  onContinue: (address: Direccion) => void
   onBack: () => void
   loading?: boolean
 }
@@ -39,7 +39,10 @@ export function CheckoutDireccion({ direcciones, onContinue, onBack, loading }: 
       )}
       <button
         className={styles.btnContinue}
-        onClick={() => onContinue(selectedId)}
+        onClick={() => {
+          const addr = direcciones.find((d) => d.id === selectedId)
+          if (addr) onContinue(addr)
+        }}
         disabled={loading || !selectedId}
       >
         {loading ? 'Cargando franjas…' : 'Continuar →'}
