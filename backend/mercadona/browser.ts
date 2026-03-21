@@ -336,8 +336,12 @@ export async function authenticateMercadonaBrowser(
       ),
     ])
 
-    if (!outcome.ok) {
-      throw new Error(`credenciales_invalidas: ${outcome.reason}`)
+    if (!outcome || !outcome.ok) {
+      const reason = outcome?.reason ?? 'timeout'
+      if (reason === 'timeout') {
+        throw new Error('recaptcha_blocked')
+      }
+      throw new Error(`credenciales_invalidas: ${reason}`)
     }
 
     if (!outcome.token || !outcome.uuid) {
