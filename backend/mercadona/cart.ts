@@ -26,6 +26,7 @@ export interface CartState {
 export interface AuthResult {
   access_token: string
   customer_id: string
+  refresh_token?: string  // Present in REST auth responses; absent in browser-based auth
 }
 
 // ── Paso 1: Autenticación ──
@@ -64,6 +65,38 @@ export async function autenticarMercadona(
   return {
     access_token: data.access_token,
     customer_id: String(data.customer_id ?? data.customer_uuid ?? ''),
+    refresh_token: data.refresh_token ?? undefined,
+  }
+}
+
+// ── Token refresh ──
+// POST /api/auth/tokens/refresh/
+// Exchanges a refresh_token for a new access_token without re-authenticating.
+export async function refreshMercadonaToken(
+  refreshToken: string,
+  wh: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ access_token: string; refresh_token?: string }> {
+  const url = `${MERCADONA_BASE}/auth/tokens/refresh/?lang=es&wh=${wh}`
+
+  const res = await fetchFn(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json, text/plain, */*',
+      'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+      'Origin': 'https://tienda.mercadona.es',
+      'Referer': 'https://tienda.mercadona.es/',
+    },
+    body: JSON.stringify({ refresh: refreshToken }),
+  })
+
+  if (!res.ok) throw new Error(`refresh_failed:${res.status}`)
+
+  const data = await res.json()
+  return {
+    access_token: data.access ?? data.access_token,
+    refresh_token: data.refresh ?? undefined,
   }
 }
 

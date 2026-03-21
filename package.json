@@ -8,15 +8,19 @@
     "dev:frontend": "vite",
     "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
     "build": "vite build",
-    "start": "node --loader tsx backend/server.ts",
+    "build:render": "npx playwright install chromium && vite build",
+    "start": "tsx backend/server.ts",
     "db:push": "drizzle-kit push",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "test:ui": "vitest --ui"
+    "test:ui": "vitest --ui",
+    "bootstrap:mercadona": "tsx scripts/bootstrap-mercadona-session.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.39.0",
+    "@fastify/cors": "^11.2.0",
+    "playwright": "^1.58.2",
     "@fastify/static": "^8.0.0",
     "@supabase/supabase-js": "^2.49.1",
     "@tanstack/react-query": "^5.90.21",
@@ -28,6 +32,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.30.3",
+    "tsx": "^4.0.0",
     "zustand": "^5.0.12"
   },
   "devDependencies": {
@@ -44,7 +49,6 @@
     "concurrently": "^9.2.1",
     "drizzle-kit": "^0.31.10",
     "jsdom": "^29.0.0",
-    "tsx": "^4.0.0",
     "typescript": "^5.0.0",
     "vitest": "^4.1.0"
   }

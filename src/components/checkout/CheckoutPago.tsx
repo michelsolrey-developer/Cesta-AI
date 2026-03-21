@@ -2,7 +2,7 @@ import { useState } from 'react'
 import styles from './Checkout.module.css'
 import type { Tarjeta } from '../../types'
 import { useApiToken } from '../../hooks/useApiToken'
-import { confirmarPedido } from '../../lib/api'
+import { confirmarPedido, agregarTarjetaNueva } from '../../lib/api'
 import { useCartStore } from '../../store/cartStore'
 import { useUiStore } from '../../store/uiStore'
 
@@ -15,6 +15,7 @@ export function CheckoutPago({ tarjetas, onBack }: CheckoutPagoProps) {
   const defaultCard = tarjetas.find((t) => t.isDefault)
   const [selectedCardId, setSelectedCardId] = useState<string>(defaultCard?.id ?? tarjetas[0]?.id ?? '')
   const [confirming, setConfirming] = useState(false)
+  const [addingCard, setAddingCard] = useState(false)
   const getToken = useApiToken()
   const { setCheckoutStep } = useCartStore()
   const { showToast } = useUiStore()
@@ -61,12 +62,49 @@ export function CheckoutPago({ tarjetas, onBack }: CheckoutPagoProps) {
     setConfirming(false)
   }
 
+  async function handleAddNewCard() {
+    setAddingCard(true)
+    try {
+      const token = await getToken()
+      const data = await agregarTarjetaNueva(token)
+      const params = data.authParams
+      const form = document.createElement('form')
+      form.method = 'POST'
+      form.action = params.URL_Base ?? params.Ds_AcsUrl ?? Object.values(params).find((v) => v.startsWith('http')) ?? ''
+      form.style.display = 'none'
+      for (const [key, val] of Object.entries(params)) {
+        if (key === 'URL_Base' || key === 'Ds_AcsUrl') continue
+        const input = document.createElement('input')
+        input.type = 'hidden'
+        input.name = key
+        input.value = String(val)
+        form.appendChild(input)
+      }
+      document.body.appendChild(form)
+      form.submit()
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Error al añadir tarjeta', 'error')
+      setAddingCard(false)
+    }
+  }
+
   return (
     <div className={styles.stepWrap}>
       <button className={styles.btnBack} onClick={onBack}>← Volver</button>
       <div className={styles.stepTitle}>Método de pago</div>
       {tarjetas.length === 0 ? (
-        <p style={{ color: 'var(--ink-muted)', fontSize: 13 }}>No hay tarjetas disponibles.</p>
+        <div style={{ textAlign: 'center', padding: '16px 0 24px' }}>
+          <p style={{ color: 'var(--ink-muted)', fontSize: 13, marginBottom: 16 }}>
+            No tienes tarjetas guardadas en Mercadona.
+          </p>
+          <button
+            className={styles.btnContinue}
+            onClick={handleAddNewCard}
+            disabled={addingCard}
+          >
+            {addingCard ? 'Redirigiendo…' : 'Añadir tarjeta →'}
+          </button>
+        </div>
       ) : (
         tarjetas.map((t) => (
           <label key={t.id} className={styles.radioCard} style={{ alignItems: 'center' }}>

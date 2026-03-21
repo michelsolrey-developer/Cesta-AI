@@ -12,6 +12,8 @@ import type {
   Compra,
 } from '../types'
 
+export type { Direccion, Slot }
+
 /**
  * Extracts a human-readable error string from an API error body.
  *
@@ -56,6 +58,8 @@ function parseErrorMsg(d: Record<string, unknown>, fallback: string): string {
   return raw
 }
 
+const API_BASE = import.meta.env.VITE_API_URL ?? ''
+
 async function request<T>(
   url: string,
   token: string,
@@ -68,7 +72,7 @@ async function request<T>(
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json'
   }
-  const res = await fetch(url, { ...options, headers })
+  const res = await fetch(`${API_BASE}${url}`, { ...options, headers })
   if (!res.ok) {
     let msg = `Error ${res.status}`
     try {
@@ -143,20 +147,22 @@ export async function sendChat(
 export async function crearSesionMercadona(
   token: string,
   email: string,
-  password: string
+  password: string,
+  name?: string,
+  lastName?: string,
 ): Promise<void> {
   return request<void>('/api/mercadona/sesion', token, {
     method: 'POST',
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, name, lastName }),
   })
 }
 
 export async function iniciarCheckout(
   token: string,
   productos: Array<{ product_id: string; quantity: number }>
-): Promise<{ checkoutId: string; direcciones: Direccion[]; slots?: Slot[] }> {
+): Promise<{ checkoutId: string; direcciones: Direccion[]; slots?: Slot[]; phoneSet: boolean }> {
   // First sync cart to Mercadona
-  const cartRes = await fetch('/api/mercadona/checkout', {
+  const cartRes = await fetch(`${API_BASE}/api/mercadona/checkout`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ productos }),
@@ -174,7 +180,7 @@ export async function iniciarCheckout(
   }
 
   // Then initiate checkout flow
-  const iniRes = await fetch('/api/mercadona/checkout/iniciar', {
+  const iniRes = await fetch(`${API_BASE}/api/mercadona/checkout/iniciar`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: '{}',
@@ -193,22 +199,38 @@ export async function iniciarCheckout(
 
 export async function elegirDireccion(
   token: string,
-  addressId: string
+  address: Direccion
 ): Promise<{ slots: Slot[] }> {
   return request<{ slots: Slot[] }>('/api/mercadona/checkout/direccion', token, {
     method: 'POST',
-    body: JSON.stringify({ addressId }),
+    body: JSON.stringify({ addressId: address.id, addressData: address }),
   })
 }
 
 export async function elegirSlot(
   token: string,
-  slotId: string,
-  date: string
+  slot: Slot
 ): Promise<{ tarjetas: Tarjeta[] }> {
   return request<{ tarjetas: Tarjeta[] }>('/api/mercadona/checkout/slot', token, {
     method: 'POST',
-    body: JSON.stringify({ slotId, date }),
+    body: JSON.stringify({ slotId: slot.id, date: slot.date, slotData: slot }),
+  })
+}
+
+export async function establecerTelefono(
+  token: string,
+  phoneNationalNumber: string,
+  phoneCountryCode = '34'
+): Promise<void> {
+  return request<void>('/api/mercadona/checkout/telefono', token, {
+    method: 'POST',
+    body: JSON.stringify({ phoneCountryCode, phoneNationalNumber }),
+  })
+}
+
+export async function agregarTarjetaNueva(token: string): Promise<{ provider: string; authParams: Record<string, string> }> {
+  return request<{ provider: string; authParams: Record<string, string> }>('/api/mercadona/checkout/nueva-tarjeta', token, {
+    method: 'POST',
   })
 }
 
@@ -240,7 +262,7 @@ export async function getCompras(token: string): Promise<Compra[]> {
 
 export async function checkHealth(): Promise<boolean> {
   try {
-    const res = await fetch('/health', { signal: AbortSignal.timeout(4000) })
+    const res = await fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(4000) })
     return res.ok
   } catch {
     return false

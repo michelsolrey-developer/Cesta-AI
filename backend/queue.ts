@@ -17,47 +17,51 @@
 // Librería: BullMQ (la más usada con Redis)
 // ─────────────────────────────────────────────
 
-import { Queue, Worker } from 'bullmq'
+import { Queue } from 'bullmq'
 
 // Configuración de Redis
-// Redis corre en tu Mac gracias a Homebrew
-const conexionRedis = {
-  host: process.env.REDIS_HOST || 'localhost',
-  port: Number(process.env.REDIS_PORT) || 6379,
+// Soporta Upstash (REDIS_URL=rediss://...) o Redis local
+function getRedisConnection() {
+  if (process.env.REDIS_URL) {
+    const url = new URL(process.env.REDIS_URL)
+    return {
+      host: url.hostname,
+      port: Number(url.port),
+      password: url.password || undefined,
+      tls: url.protocol === 'rediss:' ? {} : undefined,
+    }
+  }
+  return {
+    host: process.env.REDIS_HOST || 'localhost',
+    port: Number(process.env.REDIS_PORT) || 6379,
+  }
 }
 
-// ── La cola de compras ──
-// Aquí se añaden los jobs cuando un usuario pide ejecutar una compra
-export const compraQueue = new Queue('compras', {
-  connection: conexionRedis,
-})
+// ── Lazy initialization ──
+// Queue and Worker are only created when Redis is actually available.
+// If REDIS_URL is missing the server still starts — queued purchases
+// will fail gracefully instead of crashing on startup.
 
-// ── El worker ──
-// Este proceso coge un job de la cola y lo ejecuta
-// Cuando lleguemos al agente browser (Playwright),
-// aquí es donde llamaremos a browser.ts
-export const compraWorker = new Worker('compras', async (job) => {
-  console.log(`\n🤖 Ejecutando compra #${job.id}`)
-  console.log(`   Usuario: ${job.data.userId}`)
-  console.log(`   Supermercado: ${job.data.supermercado}`)
-  console.log(`   Lista: ${job.data.listaId}`)
+// ── Note on Upstash compatibility ──────────────────────────────────────────
+// BullMQ requires blocking Redis commands (BRPOPLPUSH, Lua scripts) that
+// Upstash does not support. The Worker is therefore not started here.
+// When the purchase queue is implemented it will need a standard Redis
+// instance (e.g. Render Redis or Railway Redis), not Upstash.
+//
+// REDIS_URL (Upstash) is still used by pendingAuths.ts for 3DS token
+// storage, which only needs GET/SET/DEL — fully supported by Upstash.
+// ───────────────────────────────────────────────────────────────────────────
 
-  // TODO: Aquí llamaremos al agente browser
-  // cuando implementemos Playwright
-  // await ejecutarCompraConBrowser(job.data)
+let _compraQueue: Queue | null = null
 
-  console.log(`✅ Compra #${job.id} completada\n`)
-  return { ok: true }
-}, {
-  connection: conexionRedis,
-  concurrency: 3, // Máximo 3 compras simultáneas
-})
+function isRedisConfigured(): boolean {
+  return !!(process.env.REDIS_URL || process.env.REDIS_HOST)
+}
 
-// Eventos del worker para logging
-compraWorker.on('completed', (job) => {
-  console.log(`✅ Job ${job.id} completado`)
-})
-
-compraWorker.on('failed', (job, err) => {
-  console.error(`❌ Job ${job?.id} falló:`, err.message)
-})
+export function getCompraQueue(): Queue {
+  if (!_compraQueue) {
+    if (!isRedisConfigured()) throw new Error('REDIS_URL no configurado — añádelo en las variables de entorno de Render')
+    _compraQueue = new Queue('compras', { connection: getRedisConnection() })
+  }
+  return _compraQueue
+}

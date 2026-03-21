@@ -11,13 +11,29 @@
 
 import Redis from 'ioredis'
 
-const redis = new Redis({
-  host: process.env.REDIS_HOST || 'localhost',
-  port: Number(process.env.REDIS_PORT) || 6379,
-  lazyConnect: true,
-  enableReadyCheck: false,
-  maxRetriesPerRequest: 2,
-})
+function getRedisOptions() {
+  if (process.env.REDIS_URL) {
+    const url = new URL(process.env.REDIS_URL)
+    return {
+      host: url.hostname,
+      port: Number(url.port),
+      password: url.password || undefined,
+      tls: url.protocol === 'rediss:' ? {} : undefined,
+      lazyConnect: true,
+      enableReadyCheck: false,
+      maxRetriesPerRequest: 2,
+    }
+  }
+  return {
+    host: process.env.REDIS_HOST || 'localhost',
+    port: Number(process.env.REDIS_PORT) || 6379,
+    lazyConnect: true,
+    enableReadyCheck: false,
+    maxRetriesPerRequest: 2,
+  }
+}
+
+const redis = new Redis(getRedisOptions())
 
 redis.on('error', (err) => {
   console.error('[pendingAuths] Redis error:', err.message)

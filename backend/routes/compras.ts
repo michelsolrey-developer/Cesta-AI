@@ -5,7 +5,7 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { eq, and } from 'drizzle-orm'
 import { db, listasCompra, compras } from '../database.js'
-import { compraQueue } from '../queue.js'
+import { getCompraQueue } from '../queue.js'
 import { verificarUsuario } from '../auth.js'
 import type { JobCompra } from '../types.js'
 
@@ -21,7 +21,7 @@ export const comprasRoutes: FastifyPluginAsync = async (app) => {
       .where(and(eq(listasCompra.id, listaId), eq(listasCompra.userId, user.id)))
     if (!lista) return reply.status(404).send({ error: 'Lista no encontrada' })
 
-    const job = await compraQueue.add('ejecutar-compra', {
+    const job = await getCompraQueue().add('ejecutar-compra', {
       userId: user.id,
       listaId,
       supermercado: user.supermercado_pref ?? 'mercadona',

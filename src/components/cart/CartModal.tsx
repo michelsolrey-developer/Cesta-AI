@@ -17,6 +17,7 @@ import { CartBody } from './CartBody'
 import { CartFooter } from './CartFooter'
 import { CheckoutDireccion } from '../checkout/CheckoutDireccion'
 import { CheckoutSlot } from '../checkout/CheckoutSlot'
+import { CheckoutTelefono } from '../checkout/CheckoutTelefono'
 import { CheckoutPago } from '../checkout/CheckoutPago'
 import { CheckoutConfirmado } from '../checkout/CheckoutConfirmado'
 import { Spinner } from '../ui/Spinner'
@@ -24,7 +25,7 @@ import { useCartStore } from '../../store/cartStore'
 import { useUiStore } from '../../store/uiStore'
 import { useApiToken } from '../../hooks/useApiToken'
 import { elegirDireccion, elegirSlot } from '../../lib/api'
-import type { CheckoutStep } from '../../types'
+import type { CheckoutStep, Direccion, Slot } from '../../types'
 
 // ── Explicit step variants (rule 3.1) ─────────────────────────────────────────
 
@@ -32,8 +33,9 @@ interface StepViewProps {
   step: CheckoutStep
   stepLoading: boolean
   checkoutData: ReturnType<typeof useCartStore.getState>['checkoutData']
-  onDireccionContinue: (addressId: string) => void
-  onSlotContinue: (slotId: string, date: string) => void
+  onDireccionContinue: (address: Direccion) => void
+  onSlotContinue: (slot: Slot) => void
+  onTelefonoContinue: () => void
   setCheckoutStep: (step: CheckoutStep) => void
   resetCheckout: () => void
 }
@@ -44,6 +46,7 @@ function CheckoutStepView({
   checkoutData,
   onDireccionContinue,
   onSlotContinue,
+  onTelefonoContinue,
   setCheckoutStep,
   resetCheckout,
 }: StepViewProps) {
@@ -72,6 +75,14 @@ function CheckoutStepView({
         onContinue={onSlotContinue}
         onBack={() => setCheckoutStep('direccion')}
         loading={stepLoading}
+      />
+    )
+  }
+  if (step === 'telefono') {
+    return (
+      <CheckoutTelefono
+        onContinue={onTelefonoContinue}
+        onBack={() => setCheckoutStep('slot')}
       />
     )
   }
@@ -151,12 +162,12 @@ export function CartModal() {
     return () => document.removeEventListener('keydown', handleKey)
   }, [cartOpen, closeCart])
 
-  async function handleDireccionContinue(addressId: string) {
+  async function handleDireccionContinue(address: Direccion) {
     setStepLoading(true)
-    patchCheckoutData({ selectedAddressId: addressId })
+    patchCheckoutData({ selectedAddressId: address.id })
     try {
       const token = await getToken()
-      const data = await elegirDireccion(token, addressId)
+      const data = await elegirDireccion(token, address)
       patchCheckoutData({ slots: data.slots })
       setCheckoutStep('slot')
     } catch (err) {
@@ -165,18 +176,24 @@ export function CartModal() {
     setStepLoading(false)
   }
 
-  async function handleSlotContinue(slotId: string, date: string) {
+  async function handleSlotContinue(slot: Slot) {
     setStepLoading(true)
-    patchCheckoutData({ selectedSlotId: slotId, selectedSlotDate: date })
+    patchCheckoutData({ selectedSlotId: slot.id, selectedSlotDate: slot.date })
     try {
       const token = await getToken()
-      const data = await elegirSlot(token, slotId, date)
+      const data = await elegirSlot(token, slot)
       patchCheckoutData({ tarjetas: data.tarjetas })
-      setCheckoutStep('pago')
+      // If phone wasn't set (new account), collect it before payment
+      const phoneSet = useCartStore.getState().checkoutData.phoneSet
+      setCheckoutStep(phoneSet === false ? 'telefono' : 'pago')
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Error al elegir horario', 'error')
     }
     setStepLoading(false)
+  }
+
+  function handleTelefonoContinue() {
+    setCheckoutStep('pago')
   }
 
   return (
@@ -195,6 +212,7 @@ export function CartModal() {
               checkoutData={checkoutData}
               onDireccionContinue={handleDireccionContinue}
               onSlotContinue={handleSlotContinue}
+              onTelefonoContinue={handleTelefonoContinue}
               setCheckoutStep={setCheckoutStep}
               resetCheckout={resetCheckout}
             />

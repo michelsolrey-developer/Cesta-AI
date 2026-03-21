@@ -25,32 +25,42 @@ export const agenteRoutes: FastifyPluginAsync = async (app) => {
 
     if (!mensaje?.trim()) return reply.status(400).send({ error: 'mensaje requerido' })
 
-    const { chatConAgente } = await import('../agent/claude_agent.js')
-    const alergias = Array.isArray((user as any).alergias) ? ((user as any).alergias as string[]) : []
-    const resultado = await chatConAgente(mensaje, historial || [], carrito || [], alergias)
+    try {
+      const { chatConAgente } = await import('../agent/claude_agent.js')
+      const alergias = Array.isArray((user as any).alergias) ? ((user as any).alergias as string[]) : []
+      const resultado = await chatConAgente(mensaje, historial || [], carrito || [], alergias)
 
-    if (resultado.accion === 'nuevo_pedido' && resultado.productosABuscar?.length) {
-      const { buscarProductoMercadona } = await import('../mercadona/search.js')
-      const enriquecidos = await Promise.all(
-        resultado.productosABuscar.map(async (p: any) => ({
-          ...p,
-          mercadona: await buscarProductoMercadona(p.terminoBusqueda, user.codigo_postal || '28001')
-        }))
-      )
-      resultado.productosABuscar = enriquecidos as any
+      if (resultado.accion === 'nuevo_pedido' && resultado.productosABuscar?.length) {
+        const { buscarProductoMercadona } = await import('../mercadona/search.js')
+        const enriquecidos = await Promise.all(
+          resultado.productosABuscar.map(async (p: any) => ({
+            ...p,
+            mercadona: await buscarProductoMercadona(p.terminoBusqueda, user.codigo_postal || '28001')
+          }))
+        )
+        resultado.productosABuscar = enriquecidos as any
 
-      const nombre = 'Lista ' + new Date().toLocaleDateString('es', { day: 'numeric', month: 'short' })
-      const [lista] = await db.insert(listasCompra).values({
-        userId: user.id,
-        nombre,
-        items: enriquecidos,
-        esRecurrente: false,
-      }).returning()
+        const nombre = 'Lista ' + new Date().toLocaleDateString('es', { day: 'numeric', month: 'short' })
+        const [lista] = await db.insert(listasCompra).values({
+          userId: user.id,
+          nombre,
+          items: enriquecidos,
+          esRecurrente: false,
+        }).returning()
 
-      resultado.listaId = lista?.id ?? null
-      resultado.listaNombre = lista?.nombre ?? null
+        resultado.listaId = lista?.id ?? null
+        resultado.listaNombre = lista?.nombre ?? null
+      }
+
+      return resultado
+    } catch (err: any) {
+      // Anthropic 529 (overloaded) or other transient errors — return a clean 503
+      // instead of letting the unhandled exception crash the Node process.
+      const status = err?.status === 529 ? 503 : (err?.status ?? 500)
+      const message = err?.status === 529
+        ? 'El servicio de IA está saturado en este momento. Inténtalo de nuevo en unos segundos.'
+        : (err?.message ?? 'Error inesperado')
+      return reply.status(status).send({ error: message })
     }
-
-    return resultado
   })
 }

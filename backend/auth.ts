@@ -22,7 +22,10 @@ export async function verificarUsuario(req: any) {
     process.env.SUPABASE_SERVICE_KEY || ''
   )
   const { data: { user }, error } = await supabase.auth.getUser(token)
-  if (error || !user) throw { statusCode: 401, message: 'Token inválido o expirado' }
+  if (error || !user) {
+    console.error('[auth] getUser error:', error?.message, '| SUPABASE_URL:', process.env.SUPABASE_URL?.slice(0, 40))
+    throw { statusCode: 401, message: 'Token inválido o expirado' }
+  }
 
   // Buscar en BD por id o email
   let [dbUser] = await db.select().from(users).where(eq(users.id, user.id))
