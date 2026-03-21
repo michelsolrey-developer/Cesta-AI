@@ -42,6 +42,7 @@ export function CartFooter() {
           checkoutId: iniData.checkoutId,
           direcciones: iniData.direcciones,
           slots: iniData.slots,
+          phoneSet: iniData.phoneSet,
         })
         setCheckoutStep('direccion')
       } catch (err) {
@@ -58,6 +59,7 @@ export function CartFooter() {
               checkoutId: iniData.checkoutId,
               direcciones: iniData.direcciones,
               slots: iniData.slots,
+              phoneSet: iniData.phoneSet,
             })
             setCheckoutStep('direccion')
           } catch (sessionErr) {
