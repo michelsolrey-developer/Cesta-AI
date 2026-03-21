@@ -171,9 +171,40 @@ export async function authenticateMercadonaBrowser(
     const context: BrowserContext = await browser.newContext(contextOptions)
     const page = await context.newPage()
 
-    // Mask navigator.webdriver — primary headless detection signal
+    // Stealth: mask common headless-browser detection signals used by reCAPTCHA
     await page.addInitScript(() => {
+      // 1. navigator.webdriver — primary signal
       Object.defineProperty(navigator, 'webdriver', { get: () => undefined })
+
+      // 2. window.chrome — absent in headless, present in real Chrome
+      if (!(window as any).chrome) {
+        Object.defineProperty(window, 'chrome', {
+          get: () => ({ runtime: {}, app: { isInstalled: false } }),
+        })
+      }
+
+      // 3. navigator.plugins — empty in headless
+      Object.defineProperty(navigator, 'plugins', {
+        get: () => {
+          const arr = [
+            { name: 'Chrome PDF Plugin', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
+            { name: 'Chrome PDF Viewer', filename: 'mhjfbmdgcfjbbpaeojofohoefgiehjai', description: '' },
+            { name: 'Native Client', filename: 'internal-nacl-plugin', description: '' },
+          ]
+          Object.defineProperty(arr, 'length', { value: arr.length })
+          return arr
+        },
+      })
+
+      // 4. navigator.languages — often missing in headless
+      Object.defineProperty(navigator, 'languages', { get: () => ['es-ES', 'es', 'en-US', 'en'] })
+
+      // 5. Permissions API — behaves differently in headless
+      const origQuery = window.navigator.permissions.query.bind(navigator.permissions)
+      window.navigator.permissions.query = (p: any) =>
+        p.name === 'notifications'
+          ? Promise.resolve({ state: (window as any).Notification?.permission ?? 'default' } as PermissionStatus)
+          : origQuery(p)
     })
 
     // Navigate
