@@ -143,9 +143,10 @@ export async function authenticateMercadonaBrowser(
     const statePath = storageStatePath(userId)
     const hasSavedState = existsSync(statePath)
 
-    // First login (no saved cookies): use headed so reCAPTCHA passes visually
-    // Subsequent logins: headless with saved cookies (reCAPTCHA trusts the profile)
-    const effectiveLauncher = launcher ?? (hasSavedState ? defaultLauncher : headedLauncher)
+    // First login (no saved cookies): use headed locally so reCAPTCHA passes visually.
+    // On production servers (NODE_ENV=production) there is no display, so always headless.
+    const isProduction = process.env.NODE_ENV === 'production'
+    const effectiveLauncher = launcher ?? ((!hasSavedState && !isProduction) ? headedLauncher : defaultLauncher)
     browser = await effectiveLauncher()
 
     const contextOptions: any = {
