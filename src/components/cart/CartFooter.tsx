@@ -76,9 +76,13 @@ export function CartFooter() {
               // Wrong password — show form so user can correct it
               showToast('Credenciales de Mercadona incorrectas. Actualízalas.', 'error')
               setShowCreds(true)
+            } else if (sessionMsg.includes('sin_credenciales') || sessionMsg.includes('404')) {
+              // No credentials saved yet — show form so user can enter them
+              setShowCreds(true)
             } else {
-              // Unknown error — show as toast, not credentials form
+              // Unknown session error — show form as fallback so user can retry with credentials
               showToast(sessionMsg || 'Error al autenticar con Mercadona', 'error')
+              setShowCreds(true)
             }
           }
         } else if (msg === 'sin_credenciales') {
