@@ -33,6 +33,7 @@ export const users = pgTable('users', {
   supermercado_pref: text('supermercado_pref'),         // Supermercado favorito
   credencialesEnc: text('credenciales_enc'),            // Credenciales del super cifradas
   alergias: jsonb('alergias').default([]),              // Alergias y preferencias dietéticas
+  mercadonaSessionState: text('mercadona_session_state'), // Playwright storage state (cookies) — persists reCAPTCHA trust
   createdAt: timestamp('created_at').defaultNow(),
 })
 

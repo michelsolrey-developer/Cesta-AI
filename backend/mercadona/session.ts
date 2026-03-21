@@ -8,6 +8,8 @@
 // para re-autenticar de forma transparente cuando expire.
 // ─────────────────────────────────────────────
 
+import { eq } from 'drizzle-orm'
+import { db, users } from '../database.js'
 import { cifrarCredenciales, descifrarCredenciales } from '../crypto.js'
 import { getCarritoMercadona, refreshMercadonaToken } from './cart.js'
 import { authenticateMercadonaBrowser, type BrowserLauncher } from './browser.js'
@@ -163,7 +165,22 @@ export async function createOrRefreshSession(
   } else {
     // ── Existing account — login via browser (passes reCAPTCHA naturally) ──
     console.log(`[Session] Cuenta existente para ${email} — autenticando vía browser`)
-    const tokens = await authenticateMercadonaBrowser(email, password, wh, launcher, codigoPostal, userId)
+
+    // Load saved storage state from DB so reCAPTCHA cookies survive Render deploys
+    const [userRow] = await db.select({ mercadonaSessionState: users.mercadonaSessionState })
+      .from(users).where(eq(users.id, userId))
+    const savedStateJson = userRow?.mercadonaSessionState ?? undefined
+
+    const tokens = await authenticateMercadonaBrowser(
+      email, password, wh, launcher, codigoPostal, userId,
+      savedStateJson,
+      async (newStateJson) => {
+        await db.update(users)
+          .set({ mercadonaSessionState: newStateJson })
+          .where(eq(users.id, userId))
+        console.log(`[Session] Storage state guardado en DB para ${userId}`)
+      },
+    )
     access_token = tokens.access_token
     customer_id  = tokens.customer_id
     // Browser auth doesn't expose a refresh token via localStorage
