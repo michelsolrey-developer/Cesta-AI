@@ -6,6 +6,7 @@
 // ─────────────────────────────────────────────
 
 import Fastify from 'fastify'
+import fastifyCors from '@fastify/cors'
 import fastifyStatic from '@fastify/static'
 import { join } from 'path'
 
@@ -16,6 +17,19 @@ import { agenteRoutes }    from './routes/agente.js'
 import { mercadonaRoutes } from './routes/mercadona.js'
 
 const app = Fastify({ logger: true })
+
+// ── CORS ─────────────────────────────────────────────────────────────────────
+
+app.register(fastifyCors, {
+  origin: [
+    'https://maisonmimoso.com',
+    'https://www.maisonmimoso.com',
+    'https://cesta-ai-delta.vercel.app',
+    /\.vercel\.app$/,
+    'http://localhost:5173',
+  ],
+  credentials: true,
+})
 
 // ── Archivos estáticos (build de Vite) ───────────────────────────────────────
 
