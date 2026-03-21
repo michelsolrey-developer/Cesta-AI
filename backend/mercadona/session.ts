@@ -9,7 +9,7 @@
 // ─────────────────────────────────────────────
 
 import { cifrarCredenciales, descifrarCredenciales } from '../crypto.js'
-import { getCarritoMercadona } from './cart.js'
+import { getCarritoMercadona, refreshMercadonaToken } from './cart.js'
 import { authenticateMercadonaBrowser, type BrowserLauncher } from './browser.js'
 import { checkEmailMercadona, createMercadonaAccount } from './register.js'
 
@@ -34,6 +34,11 @@ export interface MercadonaSession {
 
   // Encrypted credentials for silent re-auth when token expires
   credsEnc: string        // cifrarCredenciales({ email, password }, userId)
+
+  // Refresh token for fast silent re-auth (no browser needed).
+  // Present only for REST-authenticated sessions (registration + REST login).
+  // Absent for browser-authenticated sessions.
+  refreshToken?: string
 }
 
 // ─────────────────────────────────────────────
@@ -48,6 +53,22 @@ const CLEANUP_INTERVAL_MS  = 10 * 60 * 1000           // sweep every 10 minutes
 // ─────────────────────────────────────────────
 
 const store = new Map<string, MercadonaSession>()
+
+// Per-user in-flight flag: prevents two concurrent /checkout/iniciar calls from
+// creating duplicate checkouts on Mercadona's side.
+const checkoutInFlight = new Set<string>()
+
+export function isCheckoutInFlight(userId: string): boolean {
+  return checkoutInFlight.has(userId)
+}
+
+export function acquireCheckoutLock(userId: string): void {
+  checkoutInFlight.add(userId)
+}
+
+export function releaseCheckoutLock(userId: string): void {
+  checkoutInFlight.delete(userId)
+}
 
 // Periodic cleanup of expired sessions
 if (typeof setInterval !== 'undefined') {
@@ -127,6 +148,7 @@ export async function createOrRefreshSession(
 
   let access_token: string
   let customer_id: string
+  let refresh_token: string | undefined
 
   if (!accountExists) {
     // ── New account — register via REST API (no reCAPTCHA) ──
@@ -135,32 +157,35 @@ export async function createOrRefreshSession(
     }
     console.log(`[Session] Nueva cuenta detectada para ${email} — registrando vía REST`)
     const result = await createMercadonaAccount({ name, lastName, email, password, postalCode: codigoPostal, wh })
-    access_token = result.accessToken
-    customer_id  = result.customerId
+    access_token  = result.accessToken
+    customer_id   = result.customerId
+    refresh_token = result.refreshToken
   } else {
     // ── Existing account — login via browser (passes reCAPTCHA naturally) ──
     console.log(`[Session] Cuenta existente para ${email} — autenticando vía browser`)
     const tokens = await authenticateMercadonaBrowser(email, password, wh, launcher, codigoPostal, userId)
     access_token = tokens.access_token
     customer_id  = tokens.customer_id
+    // Browser auth doesn't expose a refresh token via localStorage
   }
 
   // Seed cart version from live state so we don't clash
   const cart = await getCarritoMercadona(customer_id, access_token, wh)
 
   const session: MercadonaSession = {
-    accessToken: access_token,
-    customerId: customer_id,
+    accessToken:  access_token,
+    customerId:   customer_id,
     wh,
-    expiresAt: Date.now() + SESSION_TTL_MS,
-    cartVersion: cart.version,
-    cartId: cart.id,
-    checkoutId: null,
-    selectedAddressId: null,
-    selectedSlotId: null,
+    expiresAt:    Date.now() + SESSION_TTL_MS,
+    cartVersion:  cart.version,
+    cartId:       cart.id,
+    checkoutId:   null,
+    selectedAddressId:    null,
+    selectedSlotId:       null,
     selectedDeliveryDate: null,
-    selectedCardId: null,
-    credsEnc: cifrarCredenciales({ email, password }, userId),
+    selectedCardId:       null,
+    credsEnc:     cifrarCredenciales({ email, password }, userId),
+    refreshToken: refresh_token,
   }
 
   store.set(userId, session)
@@ -169,6 +194,11 @@ export async function createOrRefreshSession(
 
 /**
  * Returns a valid session, re-authenticating silently if the token is expired.
+ *
+ * Re-auth strategy (fastest to slowest):
+ *   1. Refresh token — a single REST call, no browser needed (~200ms)
+ *   2. Full re-auth via browser — ~30s; used when no refresh token or it expired
+ *
  * Throws if no session exists for userId.
  */
 export async function getValidSession(userId: string): Promise<MercadonaSession> {
@@ -177,7 +207,27 @@ export async function getValidSession(userId: string): Promise<MercadonaSession>
 
   if (isSessionValid(session)) return session
 
-  // Token expired — re-authenticate using stored credentials
+  // ── Fast path: try refresh token first ──────────────────────────────────
+  if (session.refreshToken) {
+    try {
+      console.log(`[Session] Token expirado para ${userId} — intentando refresh token`)
+      const refreshed = await refreshMercadonaToken(session.refreshToken, session.wh)
+      const updated: MercadonaSession = {
+        ...session,
+        accessToken:  refreshed.access_token,
+        refreshToken: refreshed.refresh_token ?? session.refreshToken,
+        expiresAt:    Date.now() + SESSION_TTL_MS,
+      }
+      store.set(userId, updated)
+      console.log(`[Session] Refresh token exitoso para ${userId}`)
+      return updated
+    } catch (err: any) {
+      // Refresh token expired or invalid — fall through to full re-auth
+      console.warn(`[Session] Refresh token fallido (${err.message}) — re-autenticando con browser`)
+    }
+  }
+
+  // ── Slow path: full re-auth using stored credentials ────────────────────
   const { email, password } = descifrarCredenciales(session.credsEnc, userId)
   return createOrRefreshSession(userId, email, password, session.wh)
 }

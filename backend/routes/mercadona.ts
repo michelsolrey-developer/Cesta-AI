@@ -160,7 +160,7 @@ export const mercadonaRoutes: FastifyPluginAsync = async (app) => {
     if (!productos || productos.length === 0)
       return reply.status(400).send({ error: 'El carrito está vacío' })
 
-    const { patchCarritoMercadona } = await import('../mercadona/cart.js')
+    const { getCarritoMercadona, patchCarritoMercadona } = await import('../mercadona/cart.js')
     const { getValidSession, patchSession } = await import('../mercadona/session.js')
 
     let session
@@ -168,6 +168,17 @@ export const mercadonaRoutes: FastifyPluginAsync = async (app) => {
       session = await getValidSession(user.id)
     } catch {
       return reply.status(401).send({ error: 'sin_sesion', message: 'Inicia sesión en Mercadona primero' })
+    }
+
+    // Always fetch the live cart version immediately before patching.
+    // Mercadona uses optimistic concurrency — a stale version causes a 409.
+    try {
+      const freshCart = await getCarritoMercadona(session.customerId, session.accessToken, session.wh)
+      patchSession(user.id, { cartVersion: freshCart.version, cartId: freshCart.id })
+      session = { ...session, cartVersion: freshCart.version, cartId: freshCart.id }
+    } catch (err: any) {
+      console.error(`[Checkout] Error leyendo versión del carrito:`, err.message)
+      return reply.status(502).send({ error: 'error_carrito', message: err.message })
     }
 
     console.log(`[Checkout] ${user.email} → wh=${session.wh}, ${productos.length} productos, v=${session.cartVersion}`)
@@ -190,12 +201,16 @@ export const mercadonaRoutes: FastifyPluginAsync = async (app) => {
 
   app.post('/api/mercadona/checkout/iniciar', async (req, reply) => {
     const user = await verificarUsuario(req)
-    const { getValidSession, patchSession } = await import('../mercadona/session.js')
+    const { getValidSession, patchSession, isCheckoutInFlight, acquireCheckoutLock, releaseCheckoutLock } = await import('../mercadona/session.js')
 
     let session
     try { session = await getValidSession(user.id) }
     catch { return reply.status(401).send({ error: 'sin_sesion' }) }
 
+    if (isCheckoutInFlight(user.id))
+      return reply.status(409).send({ error: 'checkout_en_progreso', message: 'Ya hay un checkout en curso, espera a que termine.' })
+
+    acquireCheckoutLock(user.id)
     try {
       const { getCarritoMercadona } = await import('../mercadona/cart.js')
       const { crearCheckout, obtenerDirecciones } = await import('../mercadona/checkout.js')
@@ -210,6 +225,8 @@ export const mercadonaRoutes: FastifyPluginAsync = async (app) => {
     } catch (err: any) {
       console.error(`[Checkout/iniciar] ERROR:`, err.message)
       return reply.status(502).send({ error: err.message })
+    } finally {
+      releaseCheckoutLock(user.id)
     }
   })
 
@@ -394,6 +411,7 @@ export const mercadonaRoutes: FastifyPluginAsync = async (app) => {
         selectedDeliveryDate: null,
         selectedCardId:    null,
         credsEnc:          credencialesEnc,
+        refreshToken:      result.refreshToken,
       })
       console.log(`[Registrar] Sesión abierta customerId=${result.customerId} wh=${wh}`)
     } catch (err: any) {
