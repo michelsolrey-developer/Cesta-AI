@@ -136,12 +136,17 @@ export async function authenticateMercadonaBrowser(
   launcher?: BrowserLauncher,
   codigoPostal = '28001',
   userId = 'default',
+  /** Pre-loaded storage state JSON (cookies). When provided, filesystem is skipped. */
+  storageStateJson?: string,
+  /** Called with the new storage state JSON after a successful login. */
+  onStorageStateSaved?: (json: string) => Promise<void>,
 ): Promise<MercadonaBrowserTokens> {
   let browser: Browser | null = null
 
   try {
+    // Prefer injected state (from DB) over filesystem state (local dev fallback)
     const statePath = storageStatePath(userId)
-    const hasSavedState = existsSync(statePath)
+    const hasSavedState = storageStateJson ? true : existsSync(statePath)
 
     // First login (no saved cookies): use headed locally so reCAPTCHA passes visually.
     // On production servers (NODE_ENV=production) there is no display, so always headless.
@@ -156,7 +161,10 @@ export async function authenticateMercadonaBrowser(
       viewport: { width: 1280, height: 800 },
       extraHTTPHeaders: { 'Accept-Language': 'es-ES,es;q=0.9' },
     }
-    if (hasSavedState) {
+    if (storageStateJson) {
+      // Use injected state (from DB) — no filesystem read needed
+      contextOptions.storageState = JSON.parse(storageStateJson)
+    } else if (hasSavedState) {
       contextOptions.storageState = statePath
     }
 
@@ -289,7 +297,14 @@ export async function authenticateMercadonaBrowser(
     }
 
     // Save storage state so reCAPTCHA cookies persist for next auth
-    await saveStorageStateAtomic(context, statePath)
+    if (onStorageStateSaved) {
+      // Production: persist to DB (survives deploys)
+      const state = await context.storageState()
+      await onStorageStateSaved(JSON.stringify(state))
+    } else {
+      // Local dev: persist to filesystem
+      await saveStorageStateAtomic(context, statePath)
+    }
 
     return {
       access_token: outcome.token,
