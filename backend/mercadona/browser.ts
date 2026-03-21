@@ -40,7 +40,7 @@ export interface MercadonaBrowserTokens {
 }
 
 const MERCADONA_URL = 'https://tienda.mercadona.es'
-const AUTH_TIMEOUT_MS = 300_000
+const AUTH_TIMEOUT_MS = 90_000
 const NAV_TIMEOUT_MS  = 30_000
 const STORAGE_DIR = join(process.cwd(), 'backend', 'mercadona', 'sessions')
 
