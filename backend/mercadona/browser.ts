@@ -31,7 +31,7 @@
 // ─────────────────────────────────────────────
 
 import { chromium, type Browser, type BrowserContext } from 'playwright'
-import { existsSync, mkdirSync } from 'fs'
+import { existsSync, mkdirSync, renameSync } from 'fs'
 import { join } from 'path'
 
 export interface MercadonaBrowserTokens {
@@ -51,6 +51,17 @@ const STORAGE_DIR = join(process.cwd(), 'backend', 'mercadona', 'sessions')
 function storageStatePath(userId: string): string {
   if (!existsSync(STORAGE_DIR)) mkdirSync(STORAGE_DIR, { recursive: true })
   return join(STORAGE_DIR, `${userId}.json`)
+}
+
+/**
+ * Writes storage state atomically: saves to a .tmp file first, then renames
+ * it into place. On POSIX systems rename(2) is atomic, so concurrent logins
+ * for the same user can never write a partially-written file.
+ */
+async function saveStorageStateAtomic(context: BrowserContext, destPath: string): Promise<void> {
+  const tmpPath = `${destPath}.tmp`
+  await context.storageState({ path: tmpPath })
+  renameSync(tmpPath, destPath)
 }
 
 // ─────────────────────────────────────────────
@@ -168,7 +179,7 @@ export async function authenticateMercadonaBrowser(
     })
     const existing = parseMOUser(existingRaw)
     if (existing) {
-      await context.storageState({ path: statePath })
+      await saveStorageStateAtomic(context, statePath)
       return existing
     }
 
@@ -277,7 +288,7 @@ export async function authenticateMercadonaBrowser(
     }
 
     // Save storage state so reCAPTCHA cookies persist for next auth
-    await context.storageState({ path: statePath })
+    await saveStorageStateAtomic(context, statePath)
 
     return {
       access_token: outcome.token,

@@ -33,8 +33,9 @@ export interface MercadonaRegisterParams {
 }
 
 export interface MercadonaRegisterResult {
-  customerId:   string   // UUID del cliente
-  accessToken:  string   // JWT Bearer
+  customerId:    string   // UUID del cliente
+  accessToken:   string   // JWT Bearer
+  refreshToken?: string   // Present if API returns it
   customer: {
     id:                  number
     uuid:                string
@@ -139,7 +140,7 @@ export async function createMercadonaAccount(
   }
 
   const data = await res.json() as {
-    auth: { customer_id: string; access_token: string }
+    auth: { customer_id: string; access_token: string; refresh_token?: string }
     customer: {
       id: number; uuid: string; email: string
       name: string; last_name: string; current_postal_code: string
@@ -147,8 +148,9 @@ export async function createMercadonaAccount(
   }
 
   return {
-    customerId:  data.auth.customer_id,
-    accessToken: data.auth.access_token,
-    customer:    data.customer,
+    customerId:   data.auth.customer_id,
+    accessToken:  data.auth.access_token,
+    refreshToken: data.auth.refresh_token ?? undefined,
+    customer:     data.customer,
   }
 }
