@@ -185,29 +185,74 @@ async function main() {
       }
     }
 
-    // Trigger login flow
-    const loginBtn = page.locator('button.drop-down__trigger').filter({ hasText: /dentif/i })
-    await loginBtn.waitFor({ timeout: 10_000 })
-    await loginBtn.click()
-    await page.waitForTimeout(500)
+    // Trigger login flow — try dropdown trigger first, fall back to any login link
+    let loginTriggered = false
+    try {
+      const loginBtn = page.locator('button.drop-down__trigger').filter({ hasText: /dentif/i })
+      await loginBtn.waitFor({ timeout: 5_000 })
+      await loginBtn.click()
+      await page.waitForTimeout(800)
+      loginTriggered = true
+    } catch { /* try next */ }
 
-    // Click the green "Iniciar sesión" button inside the dropdown
-    const greenBtn = page.locator('button.button-primary-small').first()
-    await greenBtn.waitFor({ timeout: 5_000 })
-    await greenBtn.click({ force: true })
-    await page.waitForTimeout(500)
+    if (!loginTriggered) {
+      try {
+        const loginLink = page.locator('a, button').filter({ hasText: /iniciar.ses|entrar|login|identif/i }).first()
+        await loginLink.waitFor({ timeout: 5_000 })
+        await loginLink.click({ force: true })
+        await page.waitForTimeout(800)
+        loginTriggered = true
+      } catch { /* fall through to manual */ }
+    }
 
-    // Fill email
-    const emailInput = page.locator('input[name="email"]')
-    await emailInput.waitFor({ timeout: 10_000 })
-    await emailInput.fill(email, { force: true } as any)
-    await page.keyboard.press('Enter')
-    await page.waitForTimeout(500)
+    // Try to click the green "Iniciar sesión" / "Entrar" button inside the dropdown
+    try {
+      const greenBtn = page.locator([
+        'button.button-primary-small',
+        'button.button-primary',
+        'button:has-text("Iniciar sesión")',
+        'button:has-text("Entrar")',
+        'a:has-text("Iniciar sesión")',
+      ].join(', ')).first()
+      await greenBtn.waitFor({ timeout: 5_000 })
+      await greenBtn.click({ force: true })
+      await page.waitForTimeout(800)
+    } catch { /* might have gone directly to email form */ }
+
+    // Fill email if input is present
+    const emailInput = page.locator('input[name="email"], input[type="email"]').first()
+    try {
+      await emailInput.waitFor({ timeout: 8_000 })
+      await emailInput.fill(email, { force: true } as any)
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(800)
+    } catch {
+      // If auto-fill failed, fall through to manual login
+      console.log('\n⚠️  Could not auto-fill email. Please log in manually in the browser window.')
+      console.log('Press ENTER in this terminal once you are logged in…')
+      await ask('')
+      const stateJson = JSON.stringify(await context.storageState())
+      await saveToSupabase(userId, stateJson)
+      console.log('\n✓ Done! Storage state saved to Supabase.')
+      await browser.close()
+      return
+    }
 
     // Fill password
     const pwInput = page.locator('input[type="password"], input[name="password"]').first()
-    await pwInput.waitFor({ timeout: 10_000 })
-    await pwInput.fill(password, { force: true } as any)
+    try {
+      await pwInput.waitFor({ timeout: 10_000 })
+      await pwInput.fill(password, { force: true } as any)
+    } catch {
+      console.log('\n⚠️  Could not auto-fill password. Please complete login manually in the browser.')
+      console.log('Press ENTER in this terminal once you are logged in…')
+      await ask('')
+      const stateJson = JSON.stringify(await context.storageState())
+      await saveToSupabase(userId, stateJson)
+      console.log('\n✓ Done! Storage state saved to Supabase.')
+      await browser.close()
+      return
+    }
 
     console.log('\nSubmitting login — complete any CAPTCHA challenge in the browser if it appears…')
     await page.keyboard.press('Enter')
