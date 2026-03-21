@@ -12,6 +12,7 @@ import { eq } from 'drizzle-orm'
 import { db, users } from '../database.js'
 import { cifrarCredenciales, descifrarCredenciales } from '../crypto.js'
 import { getCarritoMercadona, refreshMercadonaToken, autenticarMercadona } from './cart.js'
+import type { DireccionEntrega, SlotEntrega } from './checkout.js'
 import { authenticateMercadonaBrowser, type BrowserLauncher } from './browser.js'
 import { checkEmailMercadona, createMercadonaAccount } from './register.js'
 
@@ -33,6 +34,8 @@ export interface MercadonaSession {
   selectedSlotId: string | null
   selectedDeliveryDate: string | null
   selectedCardId: string | null
+  selectedAddress: DireccionEntrega | null   // full object for delivery-info payload
+  selectedSlot: SlotEntrega | null           // full object for delivery-info payload
 
   // Encrypted credentials for silent re-auth when token expires
   credsEnc: string        // cifrarCredenciales({ email, password }, userId)
@@ -220,6 +223,8 @@ export async function createOrRefreshSession(
     selectedSlotId:       null,
     selectedDeliveryDate: null,
     selectedCardId:       null,
+    selectedAddress:      null,
+    selectedSlot:         null,
     credsEnc:     cifrarCredenciales({ email, password }, userId),
     refreshToken: refresh_token,
   }
