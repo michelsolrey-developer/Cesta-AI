@@ -11,7 +11,7 @@
 import { eq } from 'drizzle-orm'
 import { db, users } from '../database.js'
 import { cifrarCredenciales, descifrarCredenciales } from '../crypto.js'
-import { getCarritoMercadona, refreshMercadonaToken } from './cart.js'
+import { getCarritoMercadona, refreshMercadonaToken, autenticarMercadona } from './cart.js'
 import { authenticateMercadonaBrowser, type BrowserLauncher } from './browser.js'
 import { checkEmailMercadona, createMercadonaAccount } from './register.js'
 
@@ -163,27 +163,46 @@ export async function createOrRefreshSession(
     customer_id   = result.customerId
     refresh_token = result.refreshToken
   } else {
-    // ── Existing account — login via browser (passes reCAPTCHA naturally) ──
-    console.log(`[Session] Cuenta existente para ${email} — autenticando vía browser`)
+    // ── Existing account — try REST first, fall back to browser ──────────────
+    //
+    // REST auth (autenticarMercadona) sends recaptcha_token:'' which works from
+    // server IPs on Mercadona's allowlist. It's instant (~200ms) and returns a
+    // refresh_token we can use for silent re-auth later.
+    //
+    // If Mercadona blocks it (recaptcha_blocked), we fall back to Playwright —
+    // a real browser passes reCAPTCHA naturally.
+    let restAuthFailed = false
+    try {
+      console.log(`[Session] Intentando auth REST para ${email}`)
+      const restTokens = await autenticarMercadona(email, password, wh)
+      access_token  = restTokens.access_token
+      customer_id   = restTokens.customer_id
+      refresh_token = restTokens.refresh_token
+      console.log(`[Session] Auth REST exitosa para ${email}`)
+    } catch (restErr: any) {
+      console.warn(`[Session] Auth REST fallida (${restErr.message}) — usando browser`)
+      restAuthFailed = true
+    }
 
-    // Load saved storage state from DB so reCAPTCHA cookies survive Render deploys
-    const [userRow] = await db.select({ mercadonaSessionState: users.mercadonaSessionState })
-      .from(users).where(eq(users.id, userId))
-    const savedStateJson = userRow?.mercadonaSessionState ?? undefined
+    if (restAuthFailed) {
+      // Load saved storage state from DB so reCAPTCHA cookies survive Render deploys
+      const [userRow] = await db.select({ mercadonaSessionState: users.mercadonaSessionState })
+        .from(users).where(eq(users.id, userId))
+      const savedStateJson = userRow?.mercadonaSessionState ?? undefined
 
-    const tokens = await authenticateMercadonaBrowser(
-      email, password, wh, launcher, codigoPostal, userId,
-      savedStateJson,
-      async (newStateJson) => {
-        await db.update(users)
-          .set({ mercadonaSessionState: newStateJson })
-          .where(eq(users.id, userId))
-        console.log(`[Session] Storage state guardado en DB para ${userId}`)
-      },
-    )
-    access_token = tokens.access_token
-    customer_id  = tokens.customer_id
-    // Browser auth doesn't expose a refresh token via localStorage
+      const tokens = await authenticateMercadonaBrowser(
+        email, password, wh, launcher, codigoPostal, userId,
+        savedStateJson,
+        async (newStateJson) => {
+          await db.update(users)
+            .set({ mercadonaSessionState: newStateJson })
+            .where(eq(users.id, userId))
+          console.log(`[Session] Storage state guardado en DB para ${userId}`)
+        },
+      )
+      access_token = tokens.access_token
+      customer_id  = tokens.customer_id
+    }
   }
 
   // Seed cart version from live state so we don't clash
@@ -246,5 +265,5 @@ export async function getValidSession(userId: string): Promise<MercadonaSession>
 
   // ── Slow path: full re-auth using stored credentials ────────────────────
   const { email, password } = descifrarCredenciales(session.credsEnc, userId)
-  return createOrRefreshSession(userId, email, password, session.wh)
+  return createOrRefreshSession(userId, email, password, session.wh, undefined, undefined)
 }
