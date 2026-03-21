@@ -9,6 +9,7 @@
     "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
     "build": "vite build",
     "start": "tsx backend/server.ts",
+    "postinstall": "playwright install chromium --with-deps",
     "db:push": "drizzle-kit push",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -18,6 +19,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.39.0",
     "@fastify/cors": "^11.2.0",
+    "playwright": "^1.58.2",
     "@fastify/static": "^8.0.0",
     "@supabase/supabase-js": "^2.49.1",
     "@tanstack/react-query": "^5.90.21",
